@@ -604,7 +604,7 @@ jobs:
             "$IMAGE" \
             bash -euo pipefail -c '
               apt-get update
-              apt-get install -y --no-install-recommends gnupg
+              apt-get install -y --no-install-recommends ca-certificates gnupg
               echo "deb [signed-by=/keyring.gpg] $ARCHIVE_URL $SUITE main" > /etc/apt/sources.list.d/titanium.list
               apt-get update
               apt-get install -y --no-install-recommends titanium-desktop
