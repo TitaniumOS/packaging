@@ -240,7 +240,7 @@ jobs:
     needs: [changes, build, webkit]
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
+      contents: write
       id-token: write
       attestations: write
 
@@ -319,6 +319,24 @@ jobs:
         uses: actions/attest-build-provenance@v4
         with:
           subject-checksums: repo/dists/${{ env.SUITE }}/SHA256SUMS
+
+      # The repository as one rolling release asset: the release ISO of the
+      # main repository downloads it over plain HTTPS and serves it to
+      # live-build locally, signature verified with the archive key, until
+      # (and beside) the public archive hosting is configured.
+      - name: Publish the repository asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -C repo --zstd -cf repo.tar.zst .
+          sha256sum repo.tar.zst
+          tag=apt-repo
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
+              --title "APT repository snapshot" \
+              --notes "The signed APT repository of the last package build, replaced on every publish. Consumed by the release ISO build."
+          fi
+          gh release upload "$tag" repo.tar.zst --clobber --repo "$GITHUB_REPOSITORY"
 
       - name: Upload repository
         uses: actions/upload-artifact@v7
