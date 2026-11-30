@@ -107,6 +107,7 @@ version_of() {
   awk -F'\t' -v p="$1" '$1 == p { print $3; exit }' "$MANIFEST"
 }
 if [[ -n "$EMIT_MANIFEST" ]]; then
+  mkdir -p "$(dirname "$EMIT_MANIFEST")"
   : > "$EMIT_MANIFEST"
   for project in "${PROJECTS[@]}"; do
     awk -F'\t' -v p="$project" '$1 == p' "$MANIFEST" >> "$EMIT_MANIFEST"
