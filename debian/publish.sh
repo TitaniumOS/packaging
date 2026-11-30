@@ -85,18 +85,21 @@ for out in "${OUTS[@]}"; do
     first=false
   else
     [[ -d "$out" ]] || { echo "Error: no packages in $out; run debian/build.sh first" >&2; exit 1; }
-    for file in "$out"/*.deb "$out"/*.dsc; do
+  fi
+
+  # The packages a build restored instead of compiling (build.sh --resume)
+  # sit in its restored/ subdirectory, without .changes files.
+  if [[ -d "$out/restored" ]]; then
+    for file in "$out"/restored/*.deb "$out"/restored/*.dsc; do
       [[ -e "$file" ]] || continue
       [[ "$file" == *-dbgsym_* ]] && continue
       pool_of "$file"
     done
-    # The source tarballs of the flat files: every other archive in the
-    # directory belongs to a .dsc that was just taken over.
-    for file in "$out"/*.tar.xz "$out"/*.tar.gz; do
+    for file in "$out"/restored/*.tar.xz "$out"/restored/*.tar.gz; do
       [[ -e "$file" ]] || continue
       base="$(basename "$file")"
       source="${base%%_*}"
-      if [[ "$source" == *.orig* ]] || compgen -G "$out/${source}_*.dsc" >/dev/null; then
+      if [[ "$source" == *.orig* ]] || compgen -G "$out/restored/${source}_*.dsc" >/dev/null; then
         mkdir -p "$ROOT/$pool/$source"
         cp "$file" "$ROOT/$pool/$source/"
       fi
