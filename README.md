@@ -9,10 +9,18 @@ repositories carry no packaging of their own; it all lives here.
 - `debian/build.sh` builds every package, in dependency order.
 - `debian/publish.sh` lays the built packages out as a suite of an APT
   repository and writes its indexes.
+- `debian/libversion.sh` derives each package's snapshot version and build
+  fingerprint; `debian/fingerprint.sh` and `debian/commits.sh` are its CI
+  entry points, and `debian/build-env.txt` pins the build container.
 
 The live ISO is assembled and released by the
 [main distribution repository](https://github.com/TitaniumOS/titanium),
 which consumes the archive this repository builds.
+
+Distribution runs entirely on GitHub infrastructure: Actions build the
+packages, Pages hosts the public APT repository, Releases keep the
+versioned package snapshots, and the built-in workflow token signs them
+into place. Nothing external is involved.
 
 ## Debian
 
@@ -43,10 +51,7 @@ Each package is built from its checkout's committed HEAD, as a
 A `debian/<project>/vendor` file names untracked trees of the checkout that go
 into that tarball as well, such as the Skia sources titanium-toolkit's
 `scripts/fetch-skia.sh` fetches; a line starting with `!` leaves a path out.
-Source and binary packages land in `out/debian/`. With `--snapshot`, each
-package is versioned after its checkout's commit, such as
-`1.0~git20261020120000.1a2b3c4-1`. The `~` puts snapshots before the release
-in `versions`, so it should name the next release, not the last one.
+Source and binary packages land in `out/debian/`.
 
 titanium-ghostty-vt, libghostty-vt as a static library that only
 titanium-terminal's build uses, has no checkout: it is built from the release
@@ -58,51 +63,88 @@ distribution's libghostty-vt can be installed beside it. The build needs
 it.
 
 `debian/publish.sh trixie-nightly repo/` lays those packages out as the
-`trixie-nightly` suite of an APT repository under `repo/`; `--sign` signs it
-with the default GnuPG key.
+`trixie-nightly` suite of an APT repository under `repo/`; `--key FPR` signs
+it with that key (signing is the only way the script produces `InRelease`
+and `Release.gpg`), `--manifest F` places the build manifest inside the
+suite.
 
-## APT repository
+## Snapshot versions, fingerprints and reuse
 
-CI builds snapshots of every package on every push and nightly, and publishes
-them; titanium-webkit, which takes hours to build, is rebuilt only when its
-commit or its packaging changes. The archive's suites and its signing key:
+A snapshot version names the exact inputs that produced the package:
+`1.0~git<stamp>.<commit>-1+t<pkg8>` for a project built from its checkout,
+`1.0.1-1+t<pkg8>` for one built from pinned release tarballs, and
+`1.0+t<pkg8>` for a native package. The `<pkg8>` suffix covers the
+project's packaging tree, its pins, the toolchain (the pinned container of
+`debian/build-env.txt`, the build script, the environment) and the exact
+versions of the Titanium packages it builds against — so an ABI-relevant
+dependency change produces a new version, and a package is never overwritten
+with different content under the same version.
 
-- Signing key: `Titanium Archive <archive@titanium.invalid>`, ed25519,
-  fingerprint `9961 B5B1 1288 CE9C 0A14 E34A BFF8 5D81 234C A9AC`.
-  The public key is distributed by the `titanium-archive-keyring` package
-  and committed in `iso`-independent form in this repository's
-  `debian/titanium-archive-keyring/keys/`.
-- Suite: `trixie-nightly` (Debian 13 trixie base).
+Each project also has a build fingerprint over the same inputs plus its
+source revision and its dependencies' fingerprints. CI computes the manifest
+of the current inputs (`debian/fingerprint.sh`), compares it with the
+published one, and restores every package whose fingerprint matches from the
+last published snapshot, installing it instead of compiling it again
+(`debian/build.sh --resume`). A change to Calculator rebuilds Calculator and
+the metapackage that names it; a change to the toolkit rebuilds the toolkit
+and everything that links it. When no input changed, nothing builds at all.
 
-Until the archive's public hosting is configured, the repository built by CI
-is published as the `titanium-debian-13` artifact of the build workflow; the
-release ISO workflow of the main repository can consume it directly.
+## The APT repository
 
-### Required secrets
+The workflow in `.github/workflows/build.yml` builds and publishes, in this
+order: it resolves the component revisions and the reuse plan, builds or
+restores every package for amd64, assembles the repository, signs it,
+verifies the signature against the committed public keyring and the expected
+fingerprint, verifies the package set resolves, installs the desktop in a
+clean system, publishes the signed repository to GitHub Pages, publishes the
+versioned package snapshot to GitHub Releases, and verifies the deployed
+archive through normal APT. An unsigned repository fails the run; it is
+never published or consumed.
 
-The publication pipeline is fully prepared but needs two pieces of
-configuration that only the project owner can provide:
+- Address: `https://titaniumos.github.io/packaging` (GitHub Pages of this
+  repository). Consumers reference it through the
+  `titanium-desktop` metapackage's `debian/titanium.sources`, which
+  `Signed-By` pins to the keyring package.
+- Suite: `trixie-nightly` (Debian 13 trixie base), `main` component,
+  `amd64` binaries plus the sources.
+- Retention: the Pages archive holds the currently supported package set —
+  one version per package, no debug symbols, no build logs. Each publish
+  also creates a `packages-<build>` release with the full pool and metadata
+  of that build, which later builds restore reusable packages from.
 
-1. `APT_SIGNING_KEY` — the ASCII-armored secret key of the archive signing
-   key above, as a repository secret. Generate and set it once:
+### The signing key
 
-   ```shell
-   gpg --batch --passphrase '' --quick-gen-key "Titanium Archive <archive@titanium.invalid>" ed25519 sign 0
-   gpg --batch --passphrase '' --armor --export-secret-keys archive@titanium.invalid \
-     | gh secret set APT_SIGNING_KEY --repo TitaniumOS/packaging
-   ```
+The archive is signed by `Titanium Archive <archive@titanium.invalid>`,
+ed25519, fingerprint `7A1C 9F9D 27AD 71B1 7CD0 C935 B1C6 B421 18EF 4D7F`.
+The public key is committed in
+`debian/titanium-archive-keyring/keys/` and distributed by the
+`titanium-archive-keyring` package; every reference to the archive uses
+`Signed-By` with it. The private key exists only as the `APT_SIGNING_KEY`
+secret of this repository — GitHub Actions holds the only copy, and the CI
+refuses to sign, and therefore to publish, without it. It imports the key
+into an ephemeral home, asserts its fingerprint is exactly the committed
+public key's, signs with that key, and verifies the result against the
+committed keyring.
 
-   The matching public key must be the one committed in
-   `debian/titanium-archive-keyring/keys/`. The install check refuses to run
-   against an unsigned repository, so nothing is ever published or consumed
-   without signature verification.
+Rotation policy: before this repository's first publication the key was
+rotated once, because the previous key's private half had been generated
+inside a development workspace. Should the key ever need rotating again —
+compromise, or the owner deciding to — the procedure is: generate a fresh
+ed25519 key in an isolated temporary GnuPG home, pipe the armored private
+key directly into `gh secret set APT_SIGNING_KEY --repo TitaniumOS/packaging`
+without storing it anywhere else, replace the committed public key and every
+fingerprint reference (the keyring package, the website, the documentation),
+bump `titanium-archive-keyring`, and republish. **No offline backup of the
+private key exists**; if the secret is lost, rotation with a full archive
+republication is the recovery path. There is no revocation certificate on
+file — generating one alongside the next rotation is recommended.
 
-2. `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` — a Cloudflare
-   R2 bucket (created as `titanium-deb`) for hosting the archive at
-   `https://titaniumos.github.io/debian` (or a domain of the owner's choice;
-   the URL lives in `debian/titanium-desktop/debian/titanium.sources` and the
-   main repository's ISO configuration). When these are not set, publication
-   is skipped and the repository stays available as the workflow artifact.
+## Required secrets
+
+`APT_SIGNING_KEY` — the ASCII-armored secret key of the archive signing
+key above, as a repository secret. It is configured; without it the
+publication pipeline fails by design. It is the only secret the
+repository needs.
 
 ## Releasing a version
 

@@ -1,0 +1,17 @@
+# The package build environment. The image reference is a pinned digest,
+# so the build environment changes only deliberately, by re-pinning here.
+image: debian@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+
+# Installed into the build container before debian/build.sh runs.
+packages:
+  build-essential
+  ca-certificates
+  curl
+  devscripts
+  equivs
+  git
+  minisign
+  xz-utils
+
+# The Zig toolchain of titanium-ghostty-vt is fetched separately, pinned by
+# debian/titanium-ghostty-vt/fetch-zig.sh and checked by it.

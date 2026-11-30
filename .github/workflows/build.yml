@@ -1,13 +1,34 @@
 name: Build packages
 
+# Builds the Titanium desktop packages for AMD64 and publishes the signed
+# APT repository, entirely on GitHub infrastructure:
+#
+#   plan       resolves the component revisions, computes each project's
+#              build fingerprint and decides which packages can be reused
+#              from the last publication;
+#   build      builds (or restores) every package in dependency order;
+#   repository assembles and signs the repository, verifies the signature
+#              is the expected key's and that the package set resolves;
+#   install    validates the installation of the desktop from the signed
+#              repository in a clean system;
+#   deploy     publishes the signed repository to GitHub Pages;
+#   snapshot   publishes the versioned package snapshot to GitHub Releases;
+#   verify     checks the publicly deployed archive through normal APT.
+#
+# An unsigned repository is never published: the repository job refuses to
+# continue without APT_SIGNING_KEY, and every later job consumes only the
+# signed artifact it produced. Nothing is rebuilt when no input changed.
 on:
   push:
     branches: [main]
     paths-ignore:
       - README.md
-  schedule:
-    - cron: "0 18 * * *"
   workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: "Rebuild every package, ignoring reusable published ones"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,64 +39,109 @@ concurrency:
 
 env:
   SUITE: trixie-nightly
-  BUCKET: titanium-deb
+  ARCHIVE_URL: https://titaniumos.github.io/packaging
+  IMAGE: debian@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
 
 jobs:
-  changes:
-    name: Changes
+  plan:
+    name: Plan
     runs-on: ubuntu-24.04
     outputs:
-      changed: ${{ steps.compare.outputs.changed }}
-      commits: ${{ steps.compare.outputs.commits }}
-      build: ${{ steps.compare.outputs.build }}
+      changed: ${{ steps.decide.outputs.changed }}
+      build: ${{ steps.id.outputs.build }}
+      snapshot: ${{ steps.published.outputs.snapshot }}
+      restore: ${{ steps.published.outputs.restore }}
+      reuse: ${{ steps.decide.outputs.reuse }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          path: packaging
 
-      - name: Compare with the published build
-        id: compare
+      - name: Build id
+        id: id
+        run: echo "build=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
+
+      # The published manifest names the snapshot its packages came from;
+      # when Pages cannot answer, the newest published snapshot stands in.
+      - name: Resolve the published state
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "packaging $GITHUB_SHA" > commits
-          while read -r project _; do
-            [[ -z "$project" || "$project" == \#* ]] && continue
-            grep -qs native "debian/$project/debian/source/format" && continue
-            # Built from a pinned release, which the packaging commit names.
-            [[ -f "debian/$project/upstream" ]] && continue
-            echo "$project $(git ls-remote "https://github.com/TitaniumOS/$project.git" HEAD | cut -f 1)" >> commits
-          done < versions
-          cat commits
-
-          # The nightly run builds only when a commit moved since the last
-          # publish; a push or a manual run always builds.
-          changed=true
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]] \
-             && curl -fsSL "https://titaniumos.github.io/debian/debian/dists/$SUITE/commits" | cmp -s - commits; then
-            changed=false
-            echo "Nothing changed since the last publish." >> "$GITHUB_STEP_SUMMARY"
+          snapshot=""
+          if curl -fsSL --max-time 30 "$ARCHIVE_URL/dists/$SUITE/manifest.tsv" -o manifest.prev; then
+            snapshot="$(awk -F': ' '/^# snapshot:/ { print $2; exit }' manifest.prev)"
+            echo "Published manifest: $ARCHIVE_URL (snapshot $snapshot)."
+          else
+            tag="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+                   --jq '.[].tag_name | select(startswith("packages-"))' | head -n 1 || true)"
+            if [[ -n "$tag" ]] \
+               && gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+                    --pattern manifest.tsv --output manifest.prev; then
+              snapshot="$tag"
+              echo "Pages did not answer; restoring from the newest snapshot $tag."
+            else
+              : > manifest.prev
+              echo "No published repository yet; everything will be built."
+            fi
           fi
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
-          echo "build=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
+          restore=no
+          [[ -s manifest.prev && "${{ inputs.force_rebuild }}" != true ]] && restore=yes
           {
-            echo "commits<<EOF"
-            cat commits
-            echo EOF
+            echo "snapshot=${snapshot:-none}"
+            echo "restore=$restore"
           } >> "$GITHUB_OUTPUT"
 
-  # Every architecture builds the same commits, the ones listed above.
+      - name: Resolve the revisions and compute the manifest
+        id: decide
+        run: |
+          mkdir -p state
+          cp manifest.prev state/manifest.prev 2>/dev/null || : > state/manifest.prev
+          docker run --rm -v "$PWD/packaging:/work" -v "$PWD/state:/state" -w /work "$IMAGE" \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends ca-certificates dpkg-dev git
+              debian/commits.sh /state/commits
+              debian/fingerprint.sh --commits /state/commits --prev /state/manifest.prev \
+                --out /state/manifest.new
+            ' | tee plan.log
+
+          changed="$(awk '/^changed / { print ($2 == "yes") ? "true" : "false"; exit }' plan.log)"
+          reuse="$(awk '/^reuse / { print $2 }' plan.log | tr '\n' ' ' | sed 's/ $//')"
+          built="$(awk '/^build / { n++ } END { print n+0 }' plan.log)"
+          if [[ "${{ inputs.force_rebuild }}" == true ]]; then
+            changed=true
+            reuse=""
+            built="$(grep -c . state/manifest.new || true)"
+          fi
+          echo "Reusable: ${reuse:-none}; to build: $built."
+          {
+            echo "changed=$changed"
+            echo "reuse=$reuse"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "## Plan"
+            echo '```'
+            cat plan.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the plan
+        uses: actions/upload-artifact@v7
+        with:
+          name: plan
+          path: state/
+          if-no-files-found: error
+          retention-days: 7
+
   build:
-    name: Debian 13 ${{ matrix.arch }}
-    needs: changes
-    if: needs.changes.outputs.changed == 'true'
-    runs-on: ${{ matrix.runner }}
+    name: Build (amd64)
+    needs: plan
+    if: needs.plan.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 300
-    strategy:
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
 
     steps:
       - name: Free disk space
@@ -88,23 +154,27 @@ jobs:
         with:
           path: packaging
 
+      - name: Download the plan
+        uses: actions/download-artifact@v8
+        with:
+          name: plan
+          path: state
+
       - name: Check out the projects
-        env:
-          COMMITS: ${{ needs.changes.outputs.commits }}
         run: |
-          echo "$COMMITS" | while read -r project commit; do
-            [[ "$project" == packaging || "$project" == titanium-webkit ]] && continue
+          while read -r project commit _; do
+            [[ -z "$project" ]] && continue
             git init --quiet "$project"
             git -C "$project" fetch --quiet --depth 1 "https://github.com/TitaniumOS/$project.git" "$commit"
             git -C "$project" checkout --quiet --detach FETCH_HEAD
-          done
+          done < state/commits
 
       # Skia's GN binary is built for the runner's architecture.
       - name: Cache Skia
         uses: actions/cache@v6
         with:
           path: titanium-toolkit/third_party/skia
-          key: skia-${{ matrix.arch }}-${{ hashFiles('titanium-toolkit/scripts/fetch-skia.sh') }}
+          key: skia-amd64-${{ hashFiles('titanium-toolkit/scripts/fetch-skia.sh') }}
 
       - name: Fetch Skia
         run: titanium-toolkit/scripts/fetch-skia.sh
@@ -112,15 +182,37 @@ jobs:
       - name: Fetch PDFium
         run: titanium-framework/scripts/fetch-pdfium.sh
 
-      - name: Build
+      # The packages of the reusable projects come from the last published
+      # snapshot, verified by its checksums; everything else is compiled.
+      - name: Restore the reusable packages
+        if: needs.plan.outputs.restore == 'yes' && needs.plan.outputs.reuse != ''
         env:
-          BUILD: ${{ needs.changes.outputs.build }}
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT: ${{ needs.plan.outputs.snapshot }}
+          REUSE: ${{ needs.plan.outputs.reuse }}
+        run: |
+          gh release download "$SNAPSHOT" --repo TitaniumOS/packaging \
+            --pattern 'pool.tar.zst*' --pattern SHA256SUMS --dir snapshot
+          (cd snapshot && sha256sum --check --ignore-missing SHA256SUMS)
+          mkdir -p restored pool
+          cat snapshot/pool.tar.zst* | tar --zstd -xf - -C .
+          while read -r project source version; do
+            case " $REUSE " in
+              *" $project "*)
+                mkdir -p "restored/$project"
+                cp "pool/$SUITE/main/$source"/* "restored/$project/"
+                ;;
+            esac
+          done < <(grep -v '^#' state/manifest.new)
+          rm -rf pool snapshot
+          echo "Restored: $(find restored -name '*.deb' | wc -l) binary packages."
+
+      - name: Build
         run: |
           docker run --rm \
             -v "$PWD:/work" \
             -w /work \
-            -e BUILD \
-            debian:trixie \
+            "$IMAGE" \
             bash -euo pipefail -c '
               apt-get update
               apt-get install -y --no-install-recommends \
@@ -137,112 +229,29 @@ jobs:
               export PATH="$(packaging/debian/titanium-ghostty-vt/fetch-zig.sh /opt):$PATH"
 
               git config --global --add safe.directory "*"
-              packaging/debian/build.sh --install --snapshot --build "$BUILD" --skip titanium-webkit
+              packaging/debian/build.sh --install --snapshot --resume restored \
+                --emit-manifest packaging/out/debian/manifest.tsv
             '
           sudo chown -R "$(id -u):$(id -g)" packaging/out
+          cat packaging/out/debian/manifest.tsv
 
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
-          name: packages-${{ matrix.arch }}
+          name: packages-amd64
           path: |
             packaging/out/debian/*
-            !packaging/out/debian/*-dbgsym_*
           if-no-files-found: error
           retention-days: 7
 
-  # WebKit takes hours to build, so it has a job of its own and is rebuilt
-  # only when its commit or its packaging changes.
-  webkit:
-    name: WebKit ${{ matrix.arch }}
-    needs: changes
-    if: needs.changes.outputs.changed == 'true'
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 360
-    strategy:
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          path: packaging
-
-      - name: Find the commit
-        id: commit
-        env:
-          COMMITS: ${{ needs.changes.outputs.commits }}
-        run: echo "commit=$(echo "$COMMITS" | awk '$1 == "titanium-webkit" { print $2 }')" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the packages
-        id: cache
-        uses: actions/cache@v6
-        with:
-          path: packaging/out/debian
-          key: webkit-${{ matrix.arch }}-${{ steps.commit.outputs.commit }}-${{ hashFiles('packaging/debian/titanium-webkit/**', 'packaging/debian/build.sh') }}
-
-      - name: Free disk space
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
-          df -h /
-
-      - name: Check out WebKit
-        if: steps.cache.outputs.cache-hit != 'true'
-        env:
-          COMMIT: ${{ steps.commit.outputs.commit }}
-        run: |
-          git init --quiet titanium-webkit
-          git -C titanium-webkit fetch --quiet --depth 1 https://github.com/TitaniumOS/titanium-webkit.git "$COMMIT"
-          git -C titanium-webkit checkout --quiet --detach FETCH_HEAD
-
-      - name: Build
-        if: steps.cache.outputs.cache-hit != 'true'
-        env:
-          BUILD: ${{ needs.changes.outputs.build }}
-        run: |
-          docker run --rm \
-            -v "$PWD:/work" \
-            -w /work \
-            -e BUILD \
-            debian:trixie \
-            bash -euo pipefail -c '
-              apt-get update
-              apt-get install -y --no-install-recommends \
-                build-essential \
-                ca-certificates \
-                devscripts \
-                equivs \
-                git \
-                xz-utils
-
-              git config --global --add safe.directory "*"
-              packaging/debian/build.sh --install --snapshot --build "$BUILD" titanium-webkit
-            '
-          sudo chown -R "$(id -u):$(id -g)" packaging/out
-          rm -f packaging/out/debian/*-dbgsym_*
-
-      - name: Upload packages
-        uses: actions/upload-artifact@v7
-        with:
-          name: webkit-${{ matrix.arch }}
-          path: packaging/out/debian/*
-          if-no-files-found: error
-          retention-days: 7
-
+  # Assembles the repository, signs it with the archive key and verifies
+  # the signature, the fingerprint and the package set. Nothing unsigned
+  # or unverified leaves this job.
   repository:
     name: Repository
-    needs: [changes, build, webkit]
+    needs: [plan, build]
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -253,33 +262,37 @@ jobs:
       - name: Download packages
         uses: actions/download-artifact@v8
         with:
-          pattern: packages-*
+          name: packages-amd64
           path: out
 
-      - name: Download WebKit
-        uses: actions/download-artifact@v8
-        with:
-          pattern: webkit-*
-          path: out
-
-      - name: Add WebKit
-        run: |
-          for arch in amd64 arm64; do
-            cp "out/webkit-$arch"/* "out/packages-$arch/"
-          done
-
-      # The amd64 build provides the sources and the Architecture: all
-      # packages.
-      - name: Index
+      - name: Assemble, sign and verify
         env:
           SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+          BUILD: ${{ needs.plan.outputs.build }}
         run: |
+          if [[ -z "$SIGNING_KEY" ]]; then
+            echo "APT_SIGNING_KEY is not configured; an unsigned repository must not be published." >&2
+            exit 1
+          fi
+          fingerprint="$(gpg --show-keys --with-colons \
+            packaging/debian/titanium-archive-keyring/keys/titanium-archive-key.asc \
+            | awk -F: '$1 == "fpr" { print $10; exit }')"
+          echo "Expected archive key: $fingerprint"
+
+          mkdir repo
+          {
+            echo "# snapshot: packages-$BUILD"
+            echo "# build: $BUILD"
+            cat out/manifest.tsv
+          } > out/manifest.headed.tsv
+
           docker run --rm \
             -v "$PWD:/work" \
             -w /work \
             -e SIGNING_KEY \
             -e SUITE \
-            debian:trixie \
+            -e FINGERPRINT="$fingerprint" \
+            "$IMAGE" \
             bash -euo pipefail -c '
               apt-get update
               apt-get install -y --no-install-recommends \
@@ -288,112 +301,85 @@ jobs:
                 gnupg \
                 xz-utils
 
-              if [[ -n "$SIGNING_KEY" ]]; then
-                gpg --batch --import <<< "$SIGNING_KEY"
-                packaging/debian/publish.sh --sign "$SUITE" repo out/packages-amd64 out/packages-arm64
-              else
-                packaging/debian/publish.sh "$SUITE" repo out/packages-amd64 out/packages-arm64
-              fi
+              # The secret key lives in this container only, in a home of
+              # its own, and is never printed.
+              export GNUPGHOME="$(mktemp -d /tmp/gnupg.XXXXXX)"
+              chmod 700 "$GNUPGHOME"
+              trap "rm -rf ${GNUPGHOME:?}" EXIT
+              gpg --batch --import <<< "$SIGNING_KEY"
+
+              # Sign only with exactly the key the archive ships.
+              got="$(gpg --list-secret-keys --with-colons | awk -F: "\$1 == \"fpr\" { print \$10; exit }")"
+              [[ "$got" == "$FINGERPRINT" ]] || {
+                echo "The configured signing key is $got, not the archive key $FINGERPRINT." >&2
+                exit 1
+              }
+
+              packaging/debian/publish.sh --key "$FINGERPRINT" --manifest out/manifest.headed.tsv \
+                "$SUITE" repo out
             '
 
-      - name: Checksums
-        env:
-          COMMITS: ${{ needs.changes.outputs.commits }}
-        run: |
-          sudo chown -R "$(id -u):$(id -g)" repo
-          echo "$COMMITS" > "repo/dists/$SUITE/commits"
-          (cd repo && find "pool/$SUITE" -type f | sort | xargs sha256sum) > "repo/dists/$SUITE/SHA256SUMS"
-          cat "repo/dists/$SUITE/SHA256SUMS"
+          # The signature must verify against the committed public keyring,
+          # by exactly the expected fingerprint.
+          gpgv --keyring packaging/debian/titanium-archive-keyring/keys/titanium-archive-keyring.gpg \
+            "repo/dists/$SUITE/InRelease" >/dev/null
+          gpgv --status-fd 3 3>gpgv.status \
+            --keyring packaging/debian/titanium-archive-keyring/keys/titanium-archive-keyring.gpg \
+            "repo/dists/$SUITE/InRelease" >/dev/null 2>&1 || true
+          signed="$(awk '/^\[GNUPG:\] VALIDSIG / { print $3; exit }' gpgv.status)"
+          [[ "$signed" == "$fingerprint" ]] || {
+            echo "InRelease is signed by ${signed:-nobody}, not by the archive key $fingerprint." >&2
+            exit 1
+          }
+          rm -f gpgv.status
+
+          # The signed set must resolve, verified by apt itself.
+          docker run --rm \
+            -v "$PWD/repo:/repo:ro" \
+            -v "$PWD/packaging/debian/titanium-archive-keyring/keys/titanium-archive-keyring.gpg:/keyring.gpg:ro" \
+            -e SUITE \
+            "$IMAGE" \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends gnupg
+              echo "deb [signed-by=/keyring.gpg] file:/repo $SUITE main" > /etc/apt/sources.list.d/titanium.list
+              apt-get update
+              apt-get --simulate install titanium-desktop
+            '
+
+          bytes="$(du -sb repo | cut -f1)"
+          pool_bytes="$(du -sb repo/pool | cut -f1)"
+          printf "Repository: %s (%s)\nPool: %s\n" \
+            "$(numfmt --to=iec "$bytes")" "$bytes" "$(numfmt --to=iec "$pool_bytes")"
           {
-            echo "## Commits"
-            echo '```'
-            cat "repo/dists/$SUITE/commits"
-            echo '```'
-            echo "## SHA-256"
-            echo '```'
-            cat "repo/dists/$SUITE/SHA256SUMS"
-            echo '```'
+            echo "## Repository"
+            echo "- signed with $fingerprint"
+            echo "- total size: $(numfmt --to=iec "$bytes") ($bytes bytes)"
+            echo "- pool size: $(numfmt --to=iec "$pool_bytes") ($pool_bytes bytes)"
+            echo "- packages: $(find repo/pool -name '*.deb' | wc -l)"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Attest
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-checksums: repo/dists/${{ env.SUITE }}/SHA256SUMS
-
-      # The repository as one rolling release asset: the release ISO of the
-      # main repository downloads it over plain HTTPS and serves it to
-      # live-build locally, signature verified with the archive key, until
-      # (and beside) the public archive hosting is configured.
-      - name: Publish the repository asset
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tar -C repo --zstd -cf repo.tar.zst .
-          sha256sum repo.tar.zst
-          tag=apt-repo
-          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
-              --title "APT repository snapshot" \
-              --notes "The signed APT repository of the last package build, replaced on every publish. Consumed by the release ISO build."
+          if (( bytes > 1000000000 )); then
+            echo "The repository ($bytes bytes) exceeds GitHub Pages' 1 GiB deployment limit." >&2
+            echo "Report the measured size and move weight (sources, old versions) to the" >&2
+            echo "versioned snapshots before publishing." >&2
+            exit 1
           fi
-          gh release upload "$tag" repo.tar.zst --clobber --repo "$GITHUB_REPOSITORY"
 
       - name: Upload repository
         uses: actions/upload-artifact@v7
         with:
-          name: titanium-debian-13
+          name: repository
           path: repo/
           if-no-files-found: error
           retention-days: 7
 
-  # A clean system on each architecture installs the desktop from the new
-  # repository, checking its signature too, before anything is published.
+  # A clean system installs the desktop from the signed repository before
+  # anything is published. The check fails when the repository is unsigned.
   install:
-    name: Install ${{ matrix.arch }}
+    name: Install
     needs: repository
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-
-    steps:
-      - name: Download repository
-        uses: actions/download-artifact@v8
-        with:
-          name: titanium-debian-13
-          path: repo
-
-      - name: Install
-        run: |
-          if [[ ! -f "repo/dists/$SUITE/InRelease" ]]; then
-            echo "APT_SIGNING_KEY is not configured; the repository is unsigned, so the install check is skipped rather than run without signature verification."
-            exit 0
-          fi
-          signed=signed-by=/repo/titanium.asc
-          docker run --rm \
-            -v "$PWD/repo:/repo:ro" \
-            -e SUITE \
-            -e SIGNED="$signed" \
-            -e DEBIAN_FRONTEND=noninteractive \
-            debian:trixie \
-            bash -euo pipefail -c '
-              echo "deb [$SIGNED] file:/repo $SUITE main" > /etc/apt/sources.list.d/titanium.list
-              apt-get update
-              apt-get install -y titanium-desktop titanium-webkit
-              dpkg -l | grep titanium
-            '
-
-  publish:
-    name: Publish
-    needs: install
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      actions: write
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -404,26 +390,167 @@ jobs:
       - name: Download repository
         uses: actions/download-artifact@v8
         with:
-          name: titanium-debian-13
+          name: repository
           path: repo
+
+      - name: Install the desktop
+        run: |
+          [[ -f "repo/dists/$SUITE/InRelease" ]] || {
+            echo "The repository is unsigned; refusing to validate or publish it." >&2
+            exit 1
+          }
+          docker run --rm \
+            -v "$PWD/repo:/repo:ro" \
+            -v "$PWD/packaging/debian/titanium-archive-keyring/keys/titanium-archive-keyring.gpg:/keyring.gpg:ro" \
+            -e SUITE \
+            -e DEBIAN_FRONTEND=noninteractive \
+            "$IMAGE" \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends gnupg
+              echo "deb [signed-by=/keyring.gpg] file:/repo $SUITE main" > /etc/apt/sources.list.d/titanium.list
+              apt-get update
+              apt-get install -y --no-install-recommends titanium-desktop
+              dpkg -l | grep titanium
+              # The initial distribution ships no web engine.
+              if dpkg -l | grep -q "^ii  titanium-webkit"; then
+                echo "titanium-webkit must not be part of the desktop set." >&2
+                exit 1
+              fi
+            '
+
+  # The signed repository goes to GitHub Pages: the public APT archive at
+  # https://titaniumos.github.io/packaging.
+  deploy:
+    name: Deploy the archive
+    needs: [plan, install]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Download repository
+        uses: actions/download-artifact@v8
+        with:
+          name: repository
+          path: repo
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: repo
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  # The versioned snapshot of this build's packages, kept on GitHub
+  # Releases; later builds restore their reusable packages from it.
+  snapshot:
+    name: Publish the snapshot
+    needs: [plan, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Download repository
+        uses: actions/download-artifact@v8
+        with:
+          name: repository
+          path: repo
+
+      - name: Pack
+        env:
+          BUILD: ${{ needs.plan.outputs.build }}
+        run: |
+          # GitHub caps a release asset at 2 GiB; a larger pool is split
+          # into parts that concatenate back into the same stream.
+          tar -C repo -cf - pool | zstd -T0 -f -o pool.tar.zst
+          if (( $(stat -c%s pool.tar.zst) > 1900000000 )); then
+            split -b 1900m pool.tar.zst pool.tar.zst.part-
+            rm pool.tar.zst
+          fi
+          tar -C repo --zstd -cf dists.tar.zst dists titanium.asc
+          cp "repo/dists/$SUITE/manifest.tsv" manifest.tsv
+          sha256sum pool.tar.zst* dists.tar.zst manifest.tsv > SHA256SUMS
+          {
+            echo "## Snapshot packages-$BUILD"
+            echo
+            echo '```'
+            ls -l pool.tar.zst* dists.tar.zst manifest.tsv
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: SHA256SUMS
 
       - name: Publish
         env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ needs.plan.outputs.build }}
         run: |
-          if [[ -z "$R2_ACCOUNT_ID" || ! -f repo/dists/$SUITE/InRelease ]]; then
-            echo "R2 or the signing key is not configured; skipping."
-            exit 0
-          fi
-          s3() { aws s3 --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" "$@"; }
+          gh release create "packages-$BUILD" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Package snapshot $BUILD" \
+            --notes "The packages and the metadata of build $BUILD, the same set the GitHub Pages archive served that day. Later builds restore their reusable packages from here, by fingerprint." \
+            pool.tar.zst* dists.tar.zst manifest.tsv SHA256SUMS
 
-          # New packages go up before the indexes that name them, and old
-          # ones are removed only after the indexes stop naming them.
-          s3 sync "repo/pool/$SUITE" "s3://$BUCKET/debian/pool/$SUITE"
-          s3 sync "repo/dists/$SUITE" "s3://$BUCKET/debian/dists/$SUITE" --delete
-          s3 cp repo/titanium.asc "s3://$BUCKET/debian/titanium.asc"
-          s3 sync "repo/pool/$SUITE" "s3://$BUCKET/debian/pool/$SUITE" --delete
+  # The deployed archive, at its public address, must work through normal
+  # APT: this is what an installed system sees.
+  verify:
+    name: Verify the public archive
+    needs: [plan, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
 
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: packaging
+
+      - name: Wait for the deployment
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -fsSL --max-time 30 "$ARCHIVE_URL/dists/$SUITE/InRelease" -o InRelease && break
+            echo "Not up yet (try $i); waiting."
+            sleep 15
+          done
+          [[ -s InRelease ]] || { echo "The deployed archive did not answer." >&2; exit 1; }
+          gpgv --keyring packaging/debian/titanium-archive-keyring/keys/titanium-archive-keyring.gpg InRelease
+
+      - name: Install from the public archive
+        run: |
+          docker run --rm \
+            -v "$PWD/packaging/debian/titanium-archive-keyring/keys/titanium-archive-keyring.gpg:/keyring.gpg:ro" \
+            -e SUITE \
+            -e ARCHIVE_URL \
+            -e DEBIAN_FRONTEND=noninteractive \
+            "$IMAGE" \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends gnupg
+              echo "deb [signed-by=/keyring.gpg] $ARCHIVE_URL $SUITE main" > /etc/apt/sources.list.d/titanium.list
+              apt-get update
+              apt-get install -y --no-install-recommends titanium-desktop
+              dpkg -l | grep titanium | head -40
+            '
+          {
+            echo "## Public archive"
+            echo "Verified with normal APT against $ARCHIVE_URL."
+          } >> "$GITHUB_STEP_SUMMARY"

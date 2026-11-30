@@ -8,17 +8,28 @@
 # file, such as titanium-ghostty-vt, is built from the release tarballs it pins,
 # downloaded and checked against their SHA-256 and minisign signatures.
 #
+# Snapshot versions and build fingerprints are derived by debian/libversion.sh,
+# content-addressed over each project's inputs; see that file. Identical
+# inputs always produce the identical version, so a package's published files
+# are never overwritten with different content under the same version.
+#
 #   debian/build.sh                            # every package
 #   debian/build.sh titanium-core settings     # just these
 #   debian/build.sh --install                  # every package, each installed
 #                                              # before the ones that need it
 #   debian/build.sh --snapshot                 # versioned after the commit,
-#                                              # e.g. 1.0~git20261020120000.1a2b3c4-1
-#                                              # (a native package: 1.0+git...)
-#   debian/build.sh --snapshot --build 20261020130000
-#                                              # and marked as this build,
-#                                              # e.g. 1.0~git20261020120000.1a2b3c4-1+ci20261020130000
+#                                              # e.g. 1.0~git20261020120000.1a2b3c4-1+t3f9a2b1c
+#                                              # (a native package: 1.0+t3f9a2b1c)
+#   debian/build.sh --snapshot --resume DIR    # reuse the packages of the
+#                                              # projects DIR holds at their
+#                                              # current version, installing
+#                                              # them instead of rebuilding
 #   debian/build.sh --skip titanium-webkit     # every package but this one
+#
+# --resume works with debian/fingerprint.sh: CI restores the reusable
+# projects of the last published repository into DIR, one subdirectory per
+# project holding its .deb, .dsc and tarballs, and this script picks each
+# of them up at exactly the version the current inputs call for.
 set -Eeuo pipefail
 
 PACKAGING="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,28 +38,41 @@ OUT="$PACKAGING/out/debian"
 
 INSTALL=false
 SNAPSHOT=false
-BUILD=
+RESUME=
+EMIT_MANIFEST=
 SKIP=()
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --install) INSTALL=true ;;
     --snapshot) SNAPSHOT=true ;;
-    --build) BUILD="${2:?--build needs an id}"; shift ;;
+    --resume) RESUME="${2:?--resume needs a directory}"; shift ;;
+    --emit-manifest) EMIT_MANIFEST="${2:?--emit-manifest needs a file}"; shift ;;
     --skip) SKIP+=("${2:?--skip needs a project}"); shift ;;
     *) echo "Error: unknown option $1" >&2; exit 1 ;;
   esac
   shift
 done
 
-if [[ -n "$BUILD" && "$SNAPSHOT" == false ]]; then
-  echo "Error: --build needs --snapshot" >&2
-  exit 1
-fi
+# shellcheck source=debian/libversion.sh
+source "$PACKAGING/debian/libversion.sh"
+LV_PACKAGING="$PACKAGING"
+LV_TOOLCHAIN="$("$PACKAGING/debian/toolchain.sh")"
 
-SUDO=(sudo)
-if (( EUID == 0 )); then
-  SUDO=()
-fi
+# The commits file: read from the checkouts when they are present, so a
+# local build needs nothing else. The stamps are identical to the ones
+# debian/commits.sh resolves for CI.
+LV_COMMITS="$(mktemp)"
+trap 'rm -f "$LV_COMMITS"' EXIT
+for project in $(lv_versions | awk '{ print $1 }'); do
+  [[ "$(lv_kind "$project")" == git ]] || continue
+  src="$SOURCES/$project"
+  git -C "$src" rev-parse --verify --quiet HEAD >/dev/null \
+    || { echo "Error: $src is not a Git checkout with a commit" >&2; exit 1; }
+  printf '%s %s %s %s\n' "$project" \
+    "$(git -C "$src" rev-parse HEAD)" \
+    "$(TZ=UTC0 git -C "$src" log -1 --date=format-local:%Y%m%d%H%M%S --format=%cd HEAD)" \
+    "$(git -C "$src" rev-parse --short=7 HEAD)" >> "$LV_COMMITS"
+done
 
 ALL=()
 declare -A VERSIONS=()
@@ -62,50 +86,11 @@ for name in "$@" "${SKIP[@]}"; do
   [[ -n "${VERSIONS[$name]:-}" ]] || { echo "Error: $name is not in versions" >&2; exit 1; }
 done
 
-# Which project builds each binary package.
-declare -A OWNER=()
-for project in "${ALL[@]}"; do
-  while read -r package; do
-    OWNER[$package]="$project"
-  done < <(awk '/^Package:/ { print $2 }' "$PACKAGING/debian/$project/debian/control")
-done
-
-# The other projects a project's control file names in its build or runtime
-# dependencies.
-dependencies() {
-  local word
-  awk '/^[A-Za-z-]+:/ { field = ($1 == "Build-Depends:" || $1 == "Build-Depends-Indep:" || $1 == "Depends:") }
-       field { sub(/^[A-Za-z-]+:/, ""); gsub(/\([^)]*\)|\[[^]]*\]|<[^>]*>|[,|]/, " "); print }' \
-    "$PACKAGING/debian/$1/debian/control" \
-    | tr -s ' \t' '\n' | while read -r word; do
-        [[ -n "$word" && -n "${OWNER[$word]:-}" && "${OWNER[$word]}" != "$1" ]] && echo "${OWNER[$word]}"
-      done | sort -u
-}
-
-# Depth-first, so a project comes after everything it depends on; ties keep
-# the order of the versions file.
-ORDER=()
-declare -A STATE=()
-visit() {
-  local project="$1" dependency
-  [[ "${STATE[$project]:-}" == done ]] && return
-  if [[ "${STATE[$project]:-}" == visiting ]]; then
-    echo "Error: dependency cycle through $project" >&2
-    exit 1
-  fi
-  STATE[$project]=visiting
-  for dependency in $(dependencies "$project"); do
-    visit "$dependency"
-  done
-  STATE[$project]=done
-  ORDER+=("$project")
-}
-for project in "${ALL[@]}"; do
-  visit "$project"
-done
-
+# The full build order, dependencies first (the library's), then the
+# selection of this run.
+lv_order
 PROJECTS=()
-for project in "${ORDER[@]}"; do
+for project in "${LV_ORDER[@]}"; do
   [[ " ${SKIP[*]} " == *" $project "* ]] && continue
   if (( $# == 0 )) || [[ " $* " == *" $project "* ]]; then
     PROJECTS+=("$project")
@@ -114,6 +99,25 @@ done
 
 echo "Build order: ${PROJECTS[*]}"
 
+# The manifest of the current inputs: the version every project would have
+# now. Computed once, used for the resume decisions and for publication.
+MANIFEST="$(mktemp)"
+lv_compute_manifest "$MANIFEST"
+version_of() {
+  awk -F'\t' -v p="$1" '$1 == p { print $3; exit }' "$MANIFEST"
+}
+if [[ -n "$EMIT_MANIFEST" ]]; then
+  : > "$EMIT_MANIFEST"
+  for project in "${PROJECTS[@]}"; do
+    awk -F'\t' -v p="$project" '$1 == p' "$MANIFEST" >> "$EMIT_MANIFEST"
+  done
+fi
+
+SUDO=(sudo)
+if (( EUID == 0 )); then
+  SUDO=()
+fi
+
 if [[ "$INSTALL" == true ]]; then
   command -v mk-build-deps >/dev/null && dpkg -s equivs >/dev/null 2>&1 \
     || { echo "Error: --install needs devscripts and equivs" >&2; exit 1; }
@@ -121,6 +125,7 @@ if [[ "$INSTALL" == true ]]; then
 fi
 
 mkdir -p "$OUT"
+[[ -n "$RESUME" ]] && mkdir -p "$OUT/restored"
 
 # Downloads the tarballs debian/$1/upstream pins as the .orig tarballs of
 # $2 $3, unless they are there already, and checks each one: its SHA-256 and
@@ -168,6 +173,26 @@ install_built() {
   "${SUDO[@]}" apt-get install --yes --reinstall "${debs[@]}"
 }
 
+# A reusable package set of the last publication: install its binaries and
+# take its files over into out/debian/restored for publication.
+resume() {
+  local project="$1" source="$2" version="$3" rdir="$RESUME/$1"
+  [[ -f "$rdir/${source}_${version}.dsc" ]] || return 1
+  local debs=() deb
+  shopt -s nullglob
+  for deb in "$rdir/${source}_${version}_"*.deb; do
+    [[ "$deb" == *-dbgsym_* ]] || debs+=("$deb")
+  done
+  shopt -u nullglob
+  (( ${#debs[@]} > 0 )) || { echo "Error: $rdir has the source of $source $version but no binaries" >&2; exit 1; }
+  if [[ "$INSTALL" == true ]]; then
+    "${SUDO[@]}" apt-get install --yes --reinstall "${debs[@]}"
+  fi
+  mkdir -p "$OUT/restored"
+  cp -a "$rdir"/. "$OUT/restored"/
+  return 0
+}
+
 for project in "${PROJECTS[@]}"; do
   src="$SOURCES/$project"
   packaging="$PACKAGING/debian/$project/debian"
@@ -182,42 +207,24 @@ for project in "${PROJECTS[@]}"; do
     released=true
   fi
 
-  if [[ "$native" == false && "$released" == false ]] && ! git -C "$src" rev-parse --verify --quiet HEAD >/dev/null; then
-    echo "Error: $src is not a Git checkout with a commit" >&2
-    exit 1
-  fi
-
   source="$(dpkg-parsechangelog -l "$changelog" -S Source)"
-  version="$(dpkg-parsechangelog -l "$changelog" -S Version)"
-  upstream="${version%-*}"
+  changelog_version="$(dpkg-parsechangelog -l "$changelog" -S Version)"
+  upstream="${changelog_version%-*}"
   if [[ "$upstream" != "${VERSIONS[$project]}" ]]; then
-    echo "Error: $project's changelog is at $version, versions says ${VERSIONS[$project]}" >&2
+    echo "Error: $project's changelog is at $changelog_version, versions says ${VERSIONS[$project]}" >&2
     exit 1
   fi
 
-  # A released tarball has no commit to name a snapshot after.
-  if [[ "$SNAPSHOT" == true && "$native" == false && "$released" == false ]]; then
-    stamp="$(TZ=UTC0 git -C "$src" log -1 --date=format-local:%Y%m%d%H%M%S --format=%cd HEAD)"
-    upstream="$upstream~git$stamp.$(git -C "$src" rev-parse --short=7 HEAD)"
-    version="$upstream-${version##*-}"
-  fi
-
-  # A native package was first published at its plain version, so its
-  # snapshots sort after it and are named for the last commit to its packaging.
-  if [[ "$SNAPSHOT" == true && "$native" == true ]]; then
-    stamp="$(TZ=UTC0 git -C "$PACKAGING" log -1 --date=format-local:%Y%m%d%H%M%S --format=%cd -- "debian/$project")"
-    version="$upstream+git$stamp.$(git -C "$PACKAGING" log -1 --abbrev=7 --format=%h -- "debian/$project")"
-  fi
-
-  # A rebuild of an unchanged commit differs from the published one, and
-  # PackageKit installs no update whose version is the one installed. A +b
-  # suffix would mark a binNMU, which dpkg-genchanges takes off the source.
-  if [[ -n "$BUILD" ]]; then
-    version="$version+ci$BUILD"
-  fi
+  version="$(version_of "$project")"
 
   echo
   echo "==> [$project] $source $version"
+
+  # A previously published package set of exactly this version is reused.
+  if [[ -n "$RESUME" ]] && resume "$project" "$source" "$version"; then
+    echo "==> [$project] reused"
+    continue
+  fi
 
   if [[ "$INSTALL" == true ]]; then
     (cd "$OUT" && "${SUDO[@]}" mk-build-deps -i -r \
@@ -230,10 +237,8 @@ for project in "${PROJECTS[@]}"; do
     fetch_upstream "$project" "$source" "$upstream"
     unpack_upstream "$project" "$source" "$upstream" "$tree"
     cp -a "$packaging" "$tree/debian"
-    if [[ -n "$BUILD" ]]; then
-      (cd "$tree" && DEBEMAIL="$(dpkg-parsechangelog -S Maintainer)" \
-        dch --newversion "$version" --distribution UNRELEASED "Rebuild $BUILD.")
-    fi
+    (cd "$tree" && DEBEMAIL="$(dpkg-parsechangelog -l debian/changelog -S Maintainer)" \
+      dch --newversion "$version" --distribution UNRELEASED "Package the inputs of this snapshot.")
     (cd "$tree" && dpkg-buildpackage -us -uc)
     rm -rf "$tree"
     install_built
@@ -246,11 +251,9 @@ for project in "${PROJECTS[@]}"; do
     rm -rf "$tree"
     mkdir -p "$tree"
     cp -a "$packaging" "$tree/debian"
-    if [[ "$SNAPSHOT" == true ]]; then
-      (cd "$tree" && DEBEMAIL="$(dpkg-parsechangelog -S Maintainer)" \
-        dch --newversion "$version" --distribution UNRELEASED \
-          "Snapshot of commit $(git -C "$PACKAGING" log -1 --format=%H -- "debian/$project").")
-    fi
+    (cd "$tree" && DEBEMAIL="$(dpkg-parsechangelog -l debian/changelog -S Maintainer)" \
+      dch --newversion "$version" --distribution UNRELEASED \
+          "Snapshot of the packaging inputs $(printf '%s' "$version" | sed "s/.*+t/+t/").")
     (cd "$tree" && dpkg-buildpackage -us -uc)
     rm -rf "$tree"
     install_built
@@ -286,13 +289,11 @@ for project in "${PROJECTS[@]}"; do
   # An older commit may still carry its own debian/.
   rm -rf "$tree/debian"
   cp -a "$packaging" "$tree/debian"
-  if [[ "$SNAPSHOT" == true ]]; then
-    # A snapshot sorts before the release it leads up to, which dch only
-    # writes when forced.
-    (cd "$tree" && DEBEMAIL="$(dpkg-parsechangelog -S Maintainer)" \
-      dch --force-bad-version --newversion "$version" --distribution UNRELEASED \
-        "Snapshot of commit $(git -C "$src" rev-parse HEAD).")
-  fi
+  # A snapshot sorts before the release it leads up to, which dch only
+  # writes when forced.
+  (cd "$tree" && DEBEMAIL="$(dpkg-parsechangelog -l debian/changelog -S Maintainer)" \
+    dch --force-bad-version --newversion "$version" --distribution UNRELEASED \
+      "Snapshot of commit $(git -C "$src" rev-parse HEAD).")
 
   (cd "$tree" && dpkg-buildpackage -us -uc)
   rm -rf "$tree"

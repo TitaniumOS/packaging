@@ -4,26 +4,41 @@
 # replaced on the server without touching the others. Further output
 # directories, from builds on other architectures, add only their
 # architecture's binary packages; the sources and the Architecture: all
-# packages come from the first:
+# packages come from the first. A directory without .changes files, such as
+# out/debian/restored holding packages reused from the last publication, is
+# taken as it is: every .deb, .dsc and tarball in it goes to the pool of
+# its source.
 #
 #   debian/publish.sh trixie-nightly repo/          # repo/dists/trixie-nightly
 #                                                   # repo/pool/trixie-nightly
-#   debian/publish.sh --sign trixie-nightly repo/   # signed with the default
-#                                                   # GnuPG secret key
-#   debian/publish.sh trixie-nightly repo/ out/amd64 out/arm64
+#   debian/publish.sh --key FPR trixie-nightly repo/
+#                                                   # signed with that key
+#   debian/publish.sh --key FPR --manifest F trixie-nightly repo/
+#
+# --key names the signing key by fingerprint; signing with it is the only
+# way this script produces InRelease and Release.gpg, and the fingerprint
+# must be given explicitly so the archive is always signed by exactly the
+# key that was verified, never by whatever key happens to be around.
+# --manifest places the build's manifest (debian/fingerprint.sh output)
+# inside the suite, where the Release file covers its checksum.
 set -Eeuo pipefail
 
 PACKAGING="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$PACKAGING/out/debian"
 
-SIGN=false
-if [[ "${1:-}" == "--sign" ]]; then
-  SIGN=true
-  shift
+KEY=
+MANIFEST=
+if [[ "${1:-}" == --key ]]; then
+  KEY="${2:?--key needs a fingerprint}"
+  shift 2
+fi
+if [[ "${1:-}" == --manifest ]]; then
+  MANIFEST="${2:?--manifest needs a file}"
+  shift 2
 fi
 
 if (( $# < 2 )); then
-  echo "Usage: debian/publish.sh [--sign] SUITE DIRECTORY [OUT...]" >&2
+  echo "Usage: debian/publish.sh [--key FPR] [--manifest F] SUITE DIRECTORY [OUT...]" >&2
   exit 1
 fi
 SUITE="$1"
@@ -37,29 +52,61 @@ dists="dists/$SUITE"
 rm -rf "${ROOT:?}/pool/$SUITE" "${ROOT:?}/$dists"
 mkdir -p "$ROOT/$pool" "$ROOT/$dists/main/source"
 
+# A file copied into the pool under its source's directory.
+pool_of() {
+  local file="$1" source
+  case "$file" in
+    *.deb) source="$(dpkg-deb -f "$file" Source || dpkg-deb -f "$file" Package)" ;;
+    *.dsc) source="$(sed -n 's/^Source: //p' "$file")" ;;
+    *) return 1 ;;
+  esac
+  [[ -n "$source" ]] || return 1
+  mkdir -p "$ROOT/$pool/$source"
+  cp "$file" "$ROOT/$pool/$source/"
+}
+
 shopt -s nullglob
 first=true
 for out in "${OUTS[@]}"; do
   changes=("$out"/*.changes)
-  if (( ${#changes[@]} == 0 )); then
-    echo "Error: no packages in $out; run debian/build.sh first" >&2
-    exit 1
-  fi
-
-  for file in "${changes[@]}"; do
-    source="$(sed -n 's/^Source: //p' "$file")"
-    mkdir -p "$ROOT/$pool/$source"
-    while read -r path; do
-      # Debug symbols stay out of the repository.
-      [[ "$path" == *-dbgsym_* ]] && continue
-      if [[ "$first" == false ]] && [[ "$path" != *.deb || "$path" == *_all.deb ]]; then
-        continue
+  if (( ${#changes[@]} > 0 )); then
+    for file in "${changes[@]}"; do
+      source="$(sed -n 's/^Source: //p' "$file")"
+      mkdir -p "$ROOT/$pool/$source"
+      while read -r path; do
+        # Debug symbols stay out of the repository.
+        [[ "$path" == *-dbgsym_* ]] && continue
+        if [[ "$first" == false ]] && [[ "$path" != *.deb || "$path" == *_all.deb ]]; then
+          continue
+        fi
+        cp "$path" "$ROOT/$pool/$source/"
+      done < <(dcmd --no-changes --no-buildinfo "$file")
+    done
+    first=false
+  else
+    [[ -d "$out" ]] || { echo "Error: no packages in $out; run debian/build.sh first" >&2; exit 1; }
+    for file in "$out"/*.deb "$out"/*.dsc; do
+      [[ -e "$file" ]] || continue
+      [[ "$file" == *-dbgsym_* ]] && continue
+      pool_of "$file"
+    done
+    # The source tarballs of the flat files: every other archive in the
+    # directory belongs to a .dsc that was just taken over.
+    for file in "$out"/*.tar.xz "$out"/*.tar.gz; do
+      [[ -e "$file" ]] || continue
+      base="$(basename "$file")"
+      source="${base%%_*}"
+      if [[ "$source" == *.orig* ]] || compgen -G "$out/${source}_*.dsc" >/dev/null; then
+        mkdir -p "$ROOT/$pool/$source"
+        cp "$file" "$ROOT/$pool/$source/"
       fi
-      cp "$path" "$ROOT/$pool/$source/"
-    done < <(dcmd --no-changes --no-buildinfo "$file")
-  done
-  first=false
+    done
+  fi
 done
+
+if [[ -n "$MANIFEST" ]]; then
+  cp "$MANIFEST" "$ROOT/$dists/manifest.tsv"
+fi
 
 cd "$ROOT"
 ARCHITECTURES=()
@@ -90,10 +137,10 @@ apt-ftparchive \
   release "$dists" > "$ROOT/Release.tmp"
 mv "$ROOT/Release.tmp" "$dists/Release"
 
-if [[ "$SIGN" == true ]]; then
-  gpg --batch --yes --clearsign -o "$dists/InRelease" "$dists/Release"
-  gpg --batch --yes --armor --detach-sign -o "$dists/Release.gpg" "$dists/Release"
-  gpg --batch --yes --armor --export -o "$ROOT/titanium.asc"
+if [[ -n "$KEY" ]]; then
+  gpg --batch --yes --local-user "$KEY" --clearsign -o "$dists/InRelease" "$dists/Release"
+  gpg --batch --yes --armor --local-user "$KEY" --detach-sign -o "$dists/Release.gpg" "$dists/Release"
+  gpg --batch --yes --armor --export "$KEY" > "$ROOT/titanium.asc"
 fi
 
 echo "==> $SUITE (${ARCHITECTURES[*]}): $(find "$pool" -name '*.deb' | wc -l) packages in $ROOT"

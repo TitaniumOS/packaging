@@ -1,6 +1,18 @@
+titanium-archive-keyring (1.1) UNRELEASED; urgency=medium
+
+  * Rotate the archive signing key before the first publication: the
+    previous key's private half was generated inside a development
+    workspace and is replaced by a fresh ed25519 key whose private half
+    exists only as the APT_SIGNING_KEY secret of this repository's CI.
+  * New signing key: Titanium Archive <archive@titanium.invalid>,
+    fingerprint 7A1C 9F9D 27AD 71B1 7CD0 C935 B1C6 B421 18EF 4D7F.
+
+ -- Titanium Project <titaniumos@users.noreply.github.com>  Sun, 30 Nov 2026 16:20:46 +0000
+
 titanium-archive-keyring (1.0) UNRELEASED; urgency=medium
 
-  * Initial release: the ed25519 archive signing key with the fingerprint
-    9961 B5B1 1288 CE9C 0A14 E34A BFF8 5D81 234C A9AC.
+  * Initial release: the archive signing key, installed as
+    /usr/share/keyrings/titanium-archive-keyring.gpg and referenced by
+    the archive's Signed-By option.
 
- -- Titanium Project <titaniumos@users.noreply.github.com>  $(date -R)
+ -- Titanium Project <titaniumos@users.noreply.github.com>  Sun, 30 Nov 2026 15:06:00 +0000
