@@ -51,8 +51,8 @@ jobs:
       build: ${{ steps.id.outputs.build }}
       snapshot: ${{ steps.published.outputs.snapshot }}
       recover_run: ${{ steps.published.outputs.recover_run }}
-      restore: ${{ steps.published.outputs.restore }}
       reuse: ${{ steps.decide.outputs.reuse }}
+      recover: ${{ steps.decide.outputs.recover }}
 
     steps:
       - name: Checkout
@@ -65,9 +65,10 @@ jobs:
         run: echo "build=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
 
       # The published manifest names the snapshot its packages came from;
-      # when Pages cannot answer, the newest published snapshot stands in;
-      # when neither exists, the last run that got far enough to plan is
-      # recovered from, so an interrupted build loses nothing it had built.
+      # when Pages cannot answer, the newest published snapshot stands in.
+      # Separately, the last run that planned and built is recovered from,
+      # so an interrupted build loses nothing it had built — but only a
+      # published manifest can prove the archive is already current.
       - name: Resolve the published state
         id: published
         env:
@@ -75,73 +76,73 @@ jobs:
         run: |
           snapshot=""
           recover_run=""
-          if curl -fsSL --max-time 30 "$ARCHIVE_URL/dists/$SUITE/manifest.tsv" -o manifest.prev; then
-            snapshot="$(awk -F': ' '/^# snapshot:/ { print $2; exit }' manifest.prev)"
+          : > manifest.pub
+          if curl -fsSL --max-time 30 "$ARCHIVE_URL/dists/$SUITE/manifest.tsv" -o manifest.pub; then
+            snapshot="$(awk -F': ' '/^# snapshot:/ { print $2; exit }' manifest.pub)"
             echo "Published manifest: $ARCHIVE_URL (snapshot $snapshot)."
           else
             tag="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
                    --jq '.[].tag_name | select(startswith("packages-"))' | head -n 1 || true)"
             if [[ -n "$tag" ]] \
                && gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
-                    --pattern manifest.tsv --output manifest.prev; then
+                    --pattern manifest.tsv --output manifest.pub; then
               snapshot="$tag"
               echo "Pages did not answer; restoring from the newest snapshot $tag."
             else
-              : > manifest.prev
               echo "No published repository yet."
             fi
           fi
-          if [[ ! -s manifest.prev ]]; then
-            while read -r run; do
-              [[ -z "$run" ]] && continue
-              artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" \
-                --jq '[.artifacts[].name] | join(" ")' || true)"
-              if [[ "$artifacts" == *plan* && "$artifacts" == *packages-amd64* ]]; then
-                gh run download "$run" --repo "$GITHUB_REPOSITORY" --name plan --dir state-prev \
-                  && cp state-prev/manifest.new manifest.prev \
-                  && recover_run="$run" \
-                  && echo "Recovering from run $run's plan and packages." \
-                  && break
-              fi
-            done < <(gh run list --repo "$GITHUB_REPOSITORY" --branch main \
-                       --workflow build.yml -L 8 --json databaseId --jq \
-                       '.[] | select(.databaseId != ${{ github.run_id }}) | .databaseId' \
-                       | sed 's/"//g')
-          fi
-          restore=no
-          [[ -s manifest.prev && "${{ inputs.force_rebuild }}" != true ]] && restore=yes
+          while read -r run; do
+            [[ -z "$run" ]] && continue
+            artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" \
+              --jq '[.artifacts[].name] | join(" ")' || true)"
+            if [[ "$artifacts" == *plan* && "$artifacts" == *packages-amd64* ]]; then
+              gh run download "$run" --repo "$GITHUB_REPOSITORY" --name plan --dir state-prev \
+                && cp state-prev/manifest.new manifest.rec \
+                && recover_run="$run" \
+                && echo "Recovering from run $run's plan and packages." \
+                && break
+            fi
+          done < <(gh run list --repo "$GITHUB_REPOSITORY" --branch main \
+                     --workflow build.yml -L 8 --json databaseId --jq \
+                     '.[] | select(.databaseId != ${{ github.run_id }}) | .databaseId' \
+                     | sed 's/"//g')
           {
             echo "snapshot=${snapshot:-none}"
             echo "recover_run=${recover_run:-none}"
-            echo "restore=$restore"
           } >> "$GITHUB_OUTPUT"
 
       - name: Resolve the revisions and compute the manifest
         id: decide
         run: |
           mkdir -p state
-          cp manifest.prev state/manifest.prev 2>/dev/null || : > state/manifest.prev
+          cp manifest.pub state/manifest.pub 2>/dev/null || : > state/manifest.pub
+          [[ -f manifest.rec ]] || : > manifest.rec
+          cp manifest.rec state/manifest.rec
           docker run --rm -v "$PWD/packaging:/work" -v "$PWD/state:/state" -w /work "$IMAGE" \
             bash -euo pipefail -c '
               apt-get update
               apt-get install -y --no-install-recommends ca-certificates dpkg-dev git
               debian/commits.sh /state/commits
-              debian/fingerprint.sh --commits /state/commits --prev /state/manifest.prev \
-                --out /state/manifest.new
+              debian/fingerprint.sh --commits /state/commits --prev /state/manifest.pub \
+                --recover /state/manifest.rec --out /state/manifest.new
             ' | tee plan.log
 
           changed="$(awk '/^changed / { print ($2 == "yes") ? "true" : "false"; exit }' plan.log)"
           reuse="$(awk '/^reuse / { print $2 }' plan.log | tr '\n' ' ' | sed 's/ $//')"
+          recover="$(awk '/^recover / { print $2 }' plan.log | tr '\n' ' ' | sed 's/ $//')"
           built="$(awk '/^build / { n++ } END { print n+0 }' plan.log)"
           if [[ "${{ inputs.force_rebuild }}" == true ]]; then
             changed=true
             reuse=""
+            recover=""
             built="$(grep -c . state/manifest.new || true)"
           fi
-          echo "Reusable: ${reuse:-none}; to build: $built."
+          echo "Reusable from the archive: ${reuse:-none}; recoverable: ${recover:-none}; to build: $built."
           {
             echo "changed=$changed"
             echo "reuse=$reuse"
+            echo "recover=$recover"
           } >> "$GITHUB_OUTPUT"
           {
             echo "## Plan"
@@ -204,19 +205,20 @@ jobs:
       - name: Fetch PDFium
         run: titanium-framework/scripts/fetch-pdfium.sh
 
-      # The packages of the reusable projects come from the last published
+      # The packages of the reusable projects come from the published
       # snapshot (or, before anything is published, from the last run that
-      # built them), verified by checksums; everything else is compiled.
+      # built them), checksum-verified; everything else is compiled.
       - name: Restore the reusable packages
-        if: needs.plan.outputs.restore == 'yes' && needs.plan.outputs.reuse != ''
+        if: needs.plan.outputs.reuse != '' || needs.plan.outputs.recover != ''
         env:
           GH_TOKEN: ${{ github.token }}
           SNAPSHOT: ${{ needs.plan.outputs.snapshot }}
           RECOVER_RUN: ${{ needs.plan.outputs.recover_run }}
           REUSE: ${{ needs.plan.outputs.reuse }}
+          RECOVER: ${{ needs.plan.outputs.recover }}
         run: |
           mkdir -p restored pool
-          if [[ "$SNAPSHOT" != none ]]; then
+          if [[ "$SNAPSHOT" != none && -n "$REUSE" ]]; then
             gh release download "$SNAPSHOT" --repo TitaniumOS/packaging \
               --pattern 'pool.tar.zst*' --pattern SHA256SUMS --dir snapshot
             (cd snapshot && sha256sum --check --ignore-missing SHA256SUMS)
@@ -230,11 +232,12 @@ jobs:
                   ;;
               esac
             done < <(grep -v '^#' state/manifest.new)
-          elif [[ "$RECOVER_RUN" != none ]]; then
+          fi
+          if [[ "$RECOVER_RUN" != none && -n "$RECOVER" ]]; then
             if gh run download "$RECOVER_RUN" --repo TitaniumOS/packaging \
                  --name packages-amd64 --dir recovered; then
               while read -r project source version _; do
-                case " $REUSE " in
+                case " $RECOVER " in
                   *" $project "*)
                     mkdir -p "restored/$project"
                     # Built by that run, or restored by it from an earlier one.
