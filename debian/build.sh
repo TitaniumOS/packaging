@@ -262,6 +262,10 @@ for project in "${PROJECTS[@]}"; do
     continue
   fi
 
+  # The snapshot's upstream part: the orig tarball, the source tree and the
+  # .changes all carry it, so dch finds the tree under the name it expects
+  # and dpkg-source the tarball it hashes.
+  upstream="${version%%-*}"
   tree="$OUT/$source-$upstream"
   rm -rf "$tree"
   git -C "$src" archive --prefix="$source-$upstream/" -o "$OUT/${source}_$upstream.orig.tar" HEAD
