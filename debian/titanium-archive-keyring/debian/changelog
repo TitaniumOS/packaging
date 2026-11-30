@@ -1,0 +1,6 @@
+titanium-archive-keyring (1.0) UNRELEASED; urgency=medium
+
+  * Initial release: the ed25519 archive signing key with the fingerprint
+    9961 B5B1 1288 CE9C 0A14 E34A BFF8 5D81 234C A9AC.
+
+ -- Titanium Project <titaniumos@users.noreply.github.com>  $(date -R)

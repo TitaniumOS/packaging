@@ -1,0 +1,12 @@
+#!/bin/sh
+# Divert Debian's os-release so this package can install Titanium's without
+# overwriting a file owned by base-files.
+
+set -e
+
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+	dpkg-divert --package titanium-release --add --rename \
+		--divert /usr/lib/os-release.debian /usr/lib/os-release
+fi
+
+#DEBHELPER#

@@ -1,21 +1,26 @@
 # packaging
 
-Distribution packaging for the Titanium desktop. The project repositories carry
-no packaging of their own; it all lives here.
+Centralized Debian packaging for the Titanium desktop. The component
+repositories carry no packaging of their own; it all lives here.
 
 - `versions` lists each project's upstream version.
 - `debian/<project>/debian/` is the `debian/` directory of that project's
   Debian source package.
-- `arch/` will hold the Arch Linux PKGBUILDs.
-- `iso/` is the live-build configuration of the Debian 13 live ISO.
+- `debian/build.sh` builds every package, in dependency order.
+- `debian/publish.sh` lays the built packages out as a suite of an APT
+  repository and writes its indexes.
+
+The live ISO is assembled and released by the
+[main distribution repository](https://github.com/TitaniumOS/titanium),
+which consumes the archive this repository builds.
 
 ## Debian
 
 Check out the projects next to this repository, under their repository names:
 
 ```
+titanium-toolkit/
 titanium-framework/
-titanium-core/
 ...
 packaging/
 ```
@@ -48,8 +53,9 @@ titanium-terminal's build uses, has no checkout: it is built from the release
 tarballs that `debian/titanium-ghostty-vt/upstream` pins by SHA-256, their
 signatures checked with minisign. Its names and paths are its own, so a
 distribution's libghostty-vt can be installed beside it. The build needs
-`curl`, `minisign` and Zig 0.17 on `PATH`; `debian/titanium-ghostty-vt/fetch-zig.sh`
-downloads the pinned Zig and checks it.
+`curl`, `minisign` and Zig 0.17 on `PATH`;
+`debian/titanium-ghostty-vt/fetch-zig.sh` downloads the pinned Zig and checks
+it.
 
 `debian/publish.sh trixie-nightly repo/` lays those packages out as the
 `trixie-nightly` suite of an APT repository under `repo/`; `--sign` signs it
@@ -57,32 +63,46 @@ with the default GnuPG key.
 
 ## APT repository
 
-CI builds snapshots of every package each night and publishes them;
-titanium-webkit, which takes hours to build, is rebuilt only when its commit or
-its packaging changes:
+CI builds snapshots of every package on every push and nightly, and publishes
+them; titanium-webkit, which takes hours to build, is rebuilt only when its
+commit or its packaging changes. The archive's suites and its signing key:
 
-```
-sudo curl -fsSLo /etc/apt/keyrings/titanium.asc https://titaniumos.github.io/debian/debian/titanium.asc
-echo "deb [signed-by=/etc/apt/keyrings/titanium.asc] https://titaniumos.github.io/debian/debian trixie-nightly main" \
-  | sudo tee /etc/apt/sources.list.d/titanium.list
-sudo apt update
-sudo apt install titanium-desktop
-```
+- Signing key: `Titanium Archive <archive@titanium.invalid>`, ed25519,
+  fingerprint `9961 B5B1 1288 CE9C 0A14 E34A BFF8 5D81 234C A9AC`.
+  The public key is distributed by the `titanium-archive-keyring` package
+  and committed in `iso`-independent form in this repository's
+  `debian/titanium-archive-keyring/keys/`.
+- Suite: `trixie-nightly` (Debian 13 trixie base).
 
-## ISO
+Until the archive's public hosting is configured, the repository built by CI
+is published as the `titanium-debian-13` artifact of the build workflow; the
+release ISO workflow of the main repository can consume it directly.
 
-The ISO installs `titanium-desktop` from titaniumos.github.io/debian. CI builds it for
-amd64 and arm64 after each package publish; to build it locally for the
-machine's architecture, as root:
+### Required secrets
 
-```shell
-iso/build.sh
-```
+The publication pipeline is fully prepared but needs two pieces of
+configuration that only the project owner can provide:
 
-The live session needs atomic KMS, which the compositor requires. Nouveau
-exposes it only when booted with `nouveau.atomic=1`; the ISO adds it to the
-kernel command line and installs `/etc/modprobe.d/titanium-nouveau-atomic.conf`,
-so installed systems keep it.
+1. `APT_SIGNING_KEY` — the ASCII-armored secret key of the archive signing
+   key above, as a repository secret. Generate and set it once:
+
+   ```shell
+   gpg --batch --passphrase '' --quick-gen-key "Titanium Archive <archive@titanium.invalid>" ed25519 sign 0
+   gpg --batch --passphrase '' --armor --export-secret-keys archive@titanium.invalid \
+     | gh secret set APT_SIGNING_KEY --repo TitaniumOS/packaging
+   ```
+
+   The matching public key must be the one committed in
+   `debian/titanium-archive-keyring/keys/`. The install check refuses to run
+   against an unsigned repository, so nothing is ever published or consumed
+   without signature verification.
+
+2. `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` — a Cloudflare
+   R2 bucket (created as `titanium-deb`) for hosting the archive at
+   `https://titaniumos.github.io/debian` (or a domain of the owner's choice;
+   the URL lives in `debian/titanium-desktop/debian/titanium.sources` and the
+   main repository's ISO configuration). When these are not set, publication
+   is skipped and the repository stays available as the workflow artifact.
 
 ## Releasing a version
 

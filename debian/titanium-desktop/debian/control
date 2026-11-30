@@ -9,7 +9,8 @@ Homepage: https://github.com/TitaniumOS/packaging
 
 Package: titanium-desktop
 Architecture: all
-Depends: titanium-calculator,
+Depends: titanium-archive-keyring,
+         titanium-calculator,
          titanium-calendar,
          titanium-clock,
          titanium-compositor,
@@ -22,6 +23,7 @@ Depends: titanium-calculator,
          titanium-plymouth-theme,
          titanium-preview,
          titanium-qt-plugins,
+         titanium-release,
          titanium-settings,
          titanium-system-monitor,
          titanium-terminal,

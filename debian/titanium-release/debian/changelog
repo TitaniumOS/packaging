@@ -1,0 +1,5 @@
+titanium-release (1.0) UNRELEASED; urgency=medium
+
+  * Initial release: Titanium's os-release, diverted over Debian's.
+
+ -- Titanium Project <titaniumos@users.noreply.github.com>  $(date -R)

@@ -1,0 +1,7 @@
+#!/usr/bin/env make -f
+
+%:
+	dh $@
+
+override_dh_auto_install:
+	cp -a os-release.d/. $(CURDIR)/debian/titanium-release/

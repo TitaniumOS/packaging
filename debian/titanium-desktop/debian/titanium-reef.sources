@@ -1,6 +1,0 @@
-Types: deb
-URIs: https://titaniumos.github.io/debian/reef
-Suites: trixie-nightly
-Components: main
-Architectures: amd64 arm64
-Signed-By: /usr/share/keyrings/titanium-reef.asc

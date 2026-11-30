@@ -1,0 +1,5 @@
+Types: deb
+URIs: https://titaniumos.github.io/debian
+Suites: trixie-nightly
+Components: main
+Signed-By: /usr/share/keyrings/titanium-archive-keyring.gpg

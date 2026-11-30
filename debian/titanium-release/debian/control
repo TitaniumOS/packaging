@@ -1,0 +1,18 @@
+Source: titanium-release
+Section: base
+Priority: important
+Maintainer: Titanium Project <titaniumos@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Homepage: https://titaniumos.github.io/
+
+Package: titanium-release
+Architecture: all
+Depends: base-files
+Recommends: ${misc:Depends}
+Description: Titanium distribution release information
+ The operating-system identity of the Titanium distribution: /usr/lib/os-release
+ with NAME=Titanium, ID=titanium and ID_LIKE=debian, installed through a dpkg
+ diversion of the Debian base-files file so the installed system keeps
+ reporting its Debian 13 foundation (VERSION_CODENAME=trixie) for
+ package-manager and third-party compatibility.

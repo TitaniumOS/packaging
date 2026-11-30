@@ -1,0 +1,10 @@
+NAME="Titanium"
+VERSION="13 (Trixie)"
+ID=titanium
+ID_LIKE=debian
+PRETTY_NAME="Titanium 13"
+VERSION_ID="13"
+VERSION_CODENAME="trixie"
+HOME_URL="https://titaniumos.github.io/"
+SUPPORT_URL="https://github.com/TitaniumOS/"
+BUG_REPORT_URL="https://github.com/TitaniumOS/titanium/issues"

@@ -1,0 +1,17 @@
+Source: titanium-archive-keyring
+Section: misc
+Priority: important
+Maintainer: Titanium Project <titaniumos@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://titaniumos.github.io/
+
+Package: titanium-archive-keyring
+Architecture: all
+Depends: ${misc:Depends}
+Description: Titanium archive signing key
+ The public signing key of Titanium's APT repository, installed under
+ /usr/share/keyrings/titanium-archive-keyring.gpg. The archive's sources
+ entry names this file in its Signed-By option, so the repository's
+ InRelease metadata and packages are always verified against it.

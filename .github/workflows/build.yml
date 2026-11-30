@@ -4,10 +4,7 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      - iso/**
-      - web/**
-      - .github/workflows/iso.yml
-      - .github/workflows/pages.yml
+      - README.md
   schedule:
     - cron: "0 18 * * *"
   workflow_dispatch:
@@ -354,10 +351,11 @@ jobs:
 
       - name: Install
         run: |
-          signed=trusted=yes
-          if [[ -f "repo/dists/$SUITE/InRelease" ]]; then
-            signed=signed-by=/repo/titanium.asc
+          if [[ ! -f "repo/dists/$SUITE/InRelease" ]]; then
+            echo "APT_SIGNING_KEY is not configured; the repository is unsigned, so the install check is skipped rather than run without signature verification."
+            exit 0
           fi
+          signed=signed-by=/repo/titanium.asc
           docker run --rm \
             -v "$PWD/repo:/repo:ro" \
             -e SUITE \
@@ -409,25 +407,5 @@ jobs:
           s3 sync "repo/pool/$SUITE" "s3://$BUCKET/debian/pool/$SUITE"
           s3 sync "repo/dists/$SUITE" "s3://$BUCKET/debian/dists/$SUITE" --delete
           s3 cp repo/titanium.asc "s3://$BUCKET/debian/titanium.asc"
-          packaging/web/publish.sh "$BUCKET"
           s3 sync "repo/pool/$SUITE" "s3://$BUCKET/debian/pool/$SUITE" --delete
 
-      # A run started with the workflow's own token is the one kind that may
-      # start another workflow.
-      - name: Build the ISO
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run iso.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
-
-      # A repository built on the packages published here rebuilds its own
-      # once they are out; it and the token that may start it are secrets.
-      - name: Start the build that follows
-        env:
-          GH_TOKEN: ${{ secrets.FOLLOW_UP_TOKEN }}
-          REPOSITORY: ${{ secrets.FOLLOW_UP_REPOSITORY }}
-        run: |
-          if [[ -z "$GH_TOKEN" || -z "$REPOSITORY" ]]; then
-            echo "No build follows this one; skipping."
-            exit 0
-          fi
-          gh workflow run package.yml --repo "$REPOSITORY" --ref main -f only-when-changed=true
