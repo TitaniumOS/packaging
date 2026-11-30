@@ -252,6 +252,14 @@ for project in "${PROJECTS[@]}"; do
     rm -rf "$tree"
     mkdir -p "$tree"
     cp -a "$packaging" "$tree/debian"
+    # Payload the debian/ directory references outside itself, such as the
+    # keyring package's keys/ or the release package's os-release.d/.
+    for sibling in "$PACKAGING/debian/$project"/*; do
+      [[ -e "$sibling" ]] || continue
+      name="$(basename "$sibling")"
+      [[ "$name" == debian ]] && continue
+      cp -a "$sibling" "$tree/$name"
+    done
     (cd "$tree" && DEBEMAIL="$(dpkg-parsechangelog -l debian/changelog -S Maintainer)" \
       dch --newversion "$version" --distribution UNRELEASED \
           "Snapshot of the packaging inputs $(printf '%s' "$version" | sed "s/.*+t/+t/").")
