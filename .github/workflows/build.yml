@@ -50,6 +50,7 @@ jobs:
       changed: ${{ steps.decide.outputs.changed }}
       build: ${{ steps.id.outputs.build }}
       snapshot: ${{ steps.published.outputs.snapshot }}
+      recover_run: ${{ steps.published.outputs.recover_run }}
       restore: ${{ steps.published.outputs.restore }}
       reuse: ${{ steps.decide.outputs.reuse }}
 
@@ -64,13 +65,16 @@ jobs:
         run: echo "build=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
 
       # The published manifest names the snapshot its packages came from;
-      # when Pages cannot answer, the newest published snapshot stands in.
+      # when Pages cannot answer, the newest published snapshot stands in;
+      # when neither exists, the last run that got far enough to plan is
+      # recovered from, so an interrupted build loses nothing it had built.
       - name: Resolve the published state
         id: published
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           snapshot=""
+          recover_run=""
           if curl -fsSL --max-time 30 "$ARCHIVE_URL/dists/$SUITE/manifest.tsv" -o manifest.prev; then
             snapshot="$(awk -F': ' '/^# snapshot:/ { print $2; exit }' manifest.prev)"
             echo "Published manifest: $ARCHIVE_URL (snapshot $snapshot)."
@@ -84,13 +88,31 @@ jobs:
               echo "Pages did not answer; restoring from the newest snapshot $tag."
             else
               : > manifest.prev
-              echo "No published repository yet; everything will be built."
+              echo "No published repository yet."
             fi
+          fi
+          if [[ ! -s manifest.prev ]]; then
+            while read -r run; do
+              [[ -z "$run" ]] && continue
+              artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" \
+                --jq '[.artifacts[].name] | join(" ")' || true)"
+              if [[ "$artifacts" == *plan* && "$artifacts" == *packages-amd64* ]]; then
+                gh run download "$run" --repo "$GITHUB_REPOSITORY" --name plan --dir state-prev \
+                  && cp state-prev/manifest.new manifest.prev \
+                  && recover_run="$run" \
+                  && echo "Recovering from run $run's plan and packages." \
+                  && break
+              fi
+            done < <(gh run list --repo "$GITHUB_REPOSITORY" --branch main \
+                       --workflow build.yml -L 8 --json databaseId --jq \
+                       '.[] | select(.databaseId != ${{ github.run_id }}) | .databaseId' \
+                       | sed 's/"//g')
           fi
           restore=no
           [[ -s manifest.prev && "${{ inputs.force_rebuild }}" != true ]] && restore=yes
           {
             echo "snapshot=${snapshot:-none}"
+            echo "recover_run=${recover_run:-none}"
             echo "restore=$restore"
           } >> "$GITHUB_OUTPUT"
 
@@ -183,28 +205,53 @@ jobs:
         run: titanium-framework/scripts/fetch-pdfium.sh
 
       # The packages of the reusable projects come from the last published
-      # snapshot, verified by its checksums; everything else is compiled.
+      # snapshot (or, before anything is published, from the last run that
+      # built them), verified by checksums; everything else is compiled.
       - name: Restore the reusable packages
         if: needs.plan.outputs.restore == 'yes' && needs.plan.outputs.reuse != ''
         env:
           GH_TOKEN: ${{ github.token }}
           SNAPSHOT: ${{ needs.plan.outputs.snapshot }}
+          RECOVER_RUN: ${{ needs.plan.outputs.recover_run }}
           REUSE: ${{ needs.plan.outputs.reuse }}
         run: |
-          gh release download "$SNAPSHOT" --repo TitaniumOS/packaging \
-            --pattern 'pool.tar.zst*' --pattern SHA256SUMS --dir snapshot
-          (cd snapshot && sha256sum --check --ignore-missing SHA256SUMS)
           mkdir -p restored pool
-          cat snapshot/pool.tar.zst* | tar --zstd -xf - -C .
-          while read -r project source version; do
-            case " $REUSE " in
-              *" $project "*)
-                mkdir -p "restored/$project"
-                cp "pool/$SUITE/main/$source"/* "restored/$project/"
-                ;;
-            esac
-          done < <(grep -v '^#' state/manifest.new)
-          rm -rf pool snapshot
+          if [[ "$SNAPSHOT" != none ]]; then
+            gh release download "$SNAPSHOT" --repo TitaniumOS/packaging \
+              --pattern 'pool.tar.zst*' --pattern SHA256SUMS --dir snapshot
+            (cd snapshot && sha256sum --check --ignore-missing SHA256SUMS)
+            cat snapshot/pool.tar.zst* | tar --zstd -xf - -C .
+            rm -rf snapshot
+            while read -r project source version _; do
+              case " $REUSE " in
+                *" $project "*)
+                  mkdir -p "restored/$project"
+                  cp "pool/$SUITE/main/$source"/* "restored/$project/"
+                  ;;
+              esac
+            done < <(grep -v '^#' state/manifest.new)
+          elif [[ "$RECOVER_RUN" != none ]]; then
+            if gh run download "$RECOVER_RUN" --repo TitaniumOS/packaging \
+                 --name packages-amd64 --dir recovered; then
+              while read -r project source version _; do
+                case " $REUSE " in
+                  *" $project "*)
+                    mkdir -p "restored/$project"
+                    # Built by that run, or restored by it from an earlier one.
+                    for file in "recovered/${source}_${version}"*; do
+                      [[ -f "$file" ]] && cp "$file" "restored/$project/"
+                    done
+                    for file in "recovered/restored/$project/"*; do
+                      [[ -f "$file" ]] && cp "$file" "restored/$project/"
+                    done
+                    ;;
+                esac
+              done < <(grep -v '^#' state/manifest.new)
+            else
+              echo "The recovered run's packages are gone; building everything."
+            fi
+          fi
+          rm -rf pool recovered
           echo "Restored: $(find restored -name '*.deb' | wc -l) binary packages."
 
       - name: Build
@@ -235,13 +282,23 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" packaging/out
           cat packaging/out/debian/manifest.tsv
 
+      # A failed build keeps its finished packages for the next run's
+      # recovery; the leftover tree of the failing package does not travel
+      # with them.
+      - name: Prepare the artifact
+        if: always()
+        run: |
+          find packaging/out/debian -mindepth 1 -maxdepth 1 -type d ! -name restored \
+            -exec rm -rf {} + 2>/dev/null || true
+
       - name: Upload packages
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: packages-amd64
           path: |
             packaging/out/debian/*
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
 
   # Assembles the repository, signs it with the archive key and verifies
