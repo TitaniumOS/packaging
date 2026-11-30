@@ -1,18 +1,18 @@
-Source: cutefish-plymouth-theme
+Source: titanium-plymouth-theme
 Section: misc
 Priority: optional
 Maintainer: Reion Wong <reionwong@gmail.com>
 Build-Depends: debhelper-compat (= 13)
 Standards-Version: 4.7.2
 Rules-Requires-Root: no
-Homepage: https://github.com/cutefishos/plymouth-theme
+Homepage: https://github.com/TitaniumOS/plymouth-theme
 
-Package: cutefish-plymouth-theme
+Package: titanium-plymouth-theme
 Architecture: all
 Depends: plymouth,
          plymouth-label,
          ${misc:Depends}
-Description: Cutefish boot splash and boot menu themes
- The Plymouth boot splash of Cutefish: the logo on a dark background with a
+Description: Titanium boot splash and boot menu themes
+ The Plymouth boot splash of Titanium: the logo on a dark background with a
  password prompt, and a plain text theme for consoles without graphics. Also
  the GRUB theme, which shows the boot menu entries on the same background.

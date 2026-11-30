@@ -1,16 +1,16 @@
-Source: cutefish-disk-utility
+Source: titanium-disk-utility
 Section: utils
 Priority: optional
 Maintainer: Reion Wong <reionwong@gmail.com>
 Build-Depends: cmake,
                debhelper-compat (= 13),
-               cutefish-toolkit
+               titanium-toolkit
 Standards-Version: 4.7.2
-Homepage: https://github.com/cutefishos/disk-utility
+Homepage: https://github.com/TitaniumOS/disk-utility
 
-Package: cutefish-disk-utility
+Package: titanium-disk-utility
 Architecture: any
-Depends: cutefish-toolkit,
+Depends: titanium-toolkit,
          btrfs-progs,
          dosfstools,
          e2fsprogs,
@@ -21,7 +21,7 @@ Depends: cutefish-toolkit,
          xfsprogs,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: CutefishOS Disk Utility
+Description: Titanium Disk Utility
  Lists the disks, volumes and disk images, and mounts, erases, partitions,
  checks and repairs them. The disks come from UDisks2; each filesystem it
  formats needs the tools of its own package, all of which this one pulls in.

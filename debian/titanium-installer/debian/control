@@ -1,0 +1,24 @@
+Source: titanium-installer
+Section: admin
+Priority: optional
+Maintainer: Reion Wong <reionwong@gmail.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               titanium-toolkit,
+               pkg-config
+Standards-Version: 4.7.2
+Homepage: https://github.com/TitaniumOS/titanium-installer
+
+Package: titanium-installer
+Architecture: any
+Depends: titanium-toolkit,
+         dosfstools,
+         e2fsprogs,
+         fdisk,
+         squashfs-tools,
+         util-linux,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: Titanium installer
+ Installs Titanium from the live system onto a disk. It is meant for the live
+ image only: installing the system removes it.

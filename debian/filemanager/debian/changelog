@@ -1,12 +1,12 @@
-cutefish-filemanager (1.0-1) UNRELEASED; urgency=medium
+titanium-filemanager (1.0-1) UNRELEASED; urgency=medium
 
-  * Move the packaging to https://github.com/cutefishos/packaging.
-  * Version every Cutefish package 1.0.
+  * Move the packaging to https://github.com/TitaniumOS/packaging.
+  * Version every Titanium package 1.0.
 
  -- Reion Wong <reionwong@gmail.com>  Tue, 20 Oct 2026 07:03:34 +0800
 
-cutefish-filemanager (0.8) UNRELEASED; urgency=high
+titanium-filemanager (0.8) UNRELEASED; urgency=high
 
-  * Initial release (CutefishOS)  <reionwong@gmail.com>
+  * Initial release (Titanium)  <reionwong@gmail.com>
 
  -- Reion Wong <reionwong@gmail.com>  Sat, 29 Jan 2022 03:21:19 +0800

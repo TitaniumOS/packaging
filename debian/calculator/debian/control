@@ -1,16 +1,16 @@
-Source: cutefish-calculator
+Source: titanium-calculator
 Section: utils
 Priority: optional
 Maintainer: Reion Wong <reionwong@gmail.com>
 Build-Depends: cmake,
                debhelper-compat (= 13),
-               cutefish-toolkit
+               titanium-toolkit
 Standards-Version: 4.7.2
-Homepage: https://github.com/cutefishos/calculator
+Homepage: https://github.com/TitaniumOS/calculator
 
-Package: cutefish-calculator
+Package: titanium-calculator
 Architecture: any
-Depends: cutefish-toolkit,
+Depends: titanium-toolkit,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: CutefishOS Calculator
+Description: Titanium Calculator

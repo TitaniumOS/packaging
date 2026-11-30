@@ -1,4 +1,4 @@
-Source: cutefish-icon-theme
+Source: titanium-icon-theme
 Section: x11
 Priority: optional
 Maintainer: Reion Wong <reionwong@gmail.com>
@@ -8,10 +8,10 @@ Build-Depends:
     debhelper-compat (= 13),
     gtk-update-icon-cache
 Rules-Requires-Root: no
-Homepage: https://github.com/cutefishos/icons
+Homepage: https://github.com/TitaniumOS/icons
 
-Package: cutefish-icon-theme
+Package: titanium-icon-theme
 Architecture: all
 Depends: ${misc:Depends}
-Description: CutefishOS icon theme
- CutefishOS icon theme based on Colloid-icon-theme.
+Description: Titanium icon theme
+ Titanium icon theme based on Colloid-icon-theme.

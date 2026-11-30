@@ -1,18 +1,18 @@
-Source: cutefish-system-monitor
+Source: titanium-system-monitor
 Section: utils
 Priority: optional
 Maintainer: Reion Wong <reionwong@gmail.com>
 Build-Depends: cmake,
                debhelper-compat (= 13),
-               cutefish-toolkit,
+               titanium-toolkit,
                libicu-dev,
                pkg-config
 Standards-Version: 4.7.2
-Homepage: https://github.com/cutefishos/system-monitor
+Homepage: https://github.com/TitaniumOS/system-monitor
 
-Package: cutefish-system-monitor
+Package: titanium-system-monitor
 Architecture: any
-Depends: cutefish-toolkit,
+Depends: titanium-toolkit,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: CutefishOS System Monitor
+Description: Titanium System Monitor

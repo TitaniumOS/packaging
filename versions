@@ -1,17 +1,17 @@
 # Upstream version of each project. The Debian changelogs (and the Arch
 # PKGBUILDs) follow these; debian/build.sh checks that they do.
-cutefish-toolkit 1.0
-cutefish-framework 1.0
+titanium-toolkit 1.0
+titanium-framework 1.0
 qt-plugins 1.0
 icons 1.0
 wallpapers 1.0
 plymouth-theme 1.0
-cutefish-core 1.0
-cutefish-dm 1.0
+titanium-core 1.0
+titanium-dm 1.0
 filemanager 1.0
-cutefish-ghostty-vt 1.0.1
+titanium-ghostty-vt 1.0.1
 terminal 1.0
-xdg-desktop-portal-cutefish 1.0
+xdg-desktop-portal-titanium 1.0
 settings 1.0
 system-monitor 1.0
 disk-utility 1.0
@@ -21,8 +21,8 @@ video-player 1.0
 calendar 1.0
 calculator 1.0
 preview 1.0
-cutefish-compositor 1.0
-cutefish-computer-use 1.0
-cutefish-installer 1.0
-cutefish-webkit 2.54.2
-cutefish-desktop 1.0
+titanium-compositor 1.0
+titanium-computer-use 1.0
+titanium-installer 1.0
+titanium-webkit 2.54.2
+titanium-desktop 1.0

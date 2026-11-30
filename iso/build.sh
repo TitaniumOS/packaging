@@ -31,7 +31,7 @@ lb config \
     --archive-areas "main contrib non-free-firmware" \
     --apt-recommends false \
     --debootstrap-options "--include=ca-certificates" \
-    --bootappend-live "boot=live components quiet loglevel=3 splash plymouth.force-scale=1 username=cutefish hostname=cutefish nouveau.atomic=1"
+    --bootappend-live "boot=live components quiet loglevel=3 splash plymouth.force-scale=1 username=titanium hostname=titanium nouveau.atomic=1"
 
 lb build
 
@@ -40,7 +40,7 @@ if [[ ! -f "$ISO" ]]; then
     exit 1
 fi
 
-NAME="${1:-cutefish-debian-13-$ARCH}"
+NAME="${1:-titanium-debian-13-$ARCH}"
 mv "$ISO" "$NAME.iso"
 if [[ -f "live-image-$ARCH.packages" ]]; then
     mv "live-image-$ARCH.packages" "$NAME.packages"

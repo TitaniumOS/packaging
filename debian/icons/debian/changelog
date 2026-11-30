@@ -1,11 +1,11 @@
-cutefish-icon-theme (1.0-1) UNRELEASED; urgency=medium
+titanium-icon-theme (1.0-1) UNRELEASED; urgency=medium
 
-  * Move the packaging to https://github.com/cutefishos/packaging.
-  * Version every Cutefish package 1.0.
+  * Move the packaging to https://github.com/TitaniumOS/packaging.
+  * Version every Titanium package 1.0.
 
  -- Reion Wong <reionwong@gmail.com>  Tue, 20 Oct 2026 07:03:34 +0800
 
-cutefish-icon-theme (1.0.0-1) unstable; urgency=medium
+titanium-icon-theme (1.0.0-1) unstable; urgency=medium
 
   * Replace the legacy icon set with the Colloid-based theme.
   * Add CMake installation and Debian packaging support.

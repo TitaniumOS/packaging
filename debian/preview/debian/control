@@ -1,21 +1,21 @@
-Source: cutefish-preview
+Source: titanium-preview
 Section: graphics
 Priority: optional
 Maintainer: Reion Wong <reionwong@gmail.com>
 Build-Depends: cmake,
                debhelper-compat (= 13),
-               cutefish-toolkit,
-               cutefish-framework,
+               titanium-toolkit,
+               titanium-framework,
                gettext,
                libpng-dev,
                pkg-config
 Standards-Version: 4.7.2
-Homepage: https://github.com/cutefishos/preview
+Homepage: https://github.com/TitaniumOS/preview
 
-Package: cutefish-preview
+Package: titanium-preview
 Architecture: any
-Depends: cutefish-toolkit,
-         cutefish-framework,
+Depends: titanium-toolkit,
+         titanium-framework,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: CutefishOS Preview
+Description: Titanium Preview

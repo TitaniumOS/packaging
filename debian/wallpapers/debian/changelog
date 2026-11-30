@@ -1,12 +1,12 @@
-cutefish-wallpapers (1.0-1) UNRELEASED; urgency=medium
+titanium-wallpapers (1.0-1) UNRELEASED; urgency=medium
 
-  * Move the packaging to https://github.com/cutefishos/packaging.
-  * Version every Cutefish package 1.0.
+  * Move the packaging to https://github.com/TitaniumOS/packaging.
+  * Version every Titanium package 1.0.
 
  -- Reion Wong <reionwong@gmail.com>  Tue, 20 Oct 2026 07:03:34 +0800
 
-cutefish-wallpapers (0.5) UNRELEASED; urgency=low
+titanium-wallpapers (0.5) UNRELEASED; urgency=low
 
-  * Initial release (CutefishOS)  <reionwong@gmail.com>
+  * Initial release (Titanium)  <reionwong@gmail.com>
 
  -- Reion Wong <reionwong@gmail.com>  Thu, 16 Sep 2021 02:31:42 +0800

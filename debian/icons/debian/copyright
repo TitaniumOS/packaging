@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: cutefish-icon-theme
-Source: https://github.com/cutefishos/icons
+Upstream-Name: titanium-icon-theme
+Source: https://github.com/TitaniumOS/icons
 
 Files: *
 Copyright: CutefishOS contributors

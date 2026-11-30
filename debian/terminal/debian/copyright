@@ -1,8 +1,8 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: cutefish-terminal
-Source: https://github.com/cutefishos/terminal
-Comment: cutefish-terminal links libghostty-vt statically, built from
- cutefish-ghostty-vt, so the binary also holds:
+Upstream-Name: titanium-terminal
+Source: https://github.com/TitaniumOS/terminal
+Comment: titanium-terminal links libghostty-vt statically, built from
+ titanium-ghostty-vt, so the binary also holds:
  libghostty-vt: 2024 Mitchell Hashimoto, Ghostty contributors; MIT.
  simdutf: 2021 The simdutf authors; Apache-2.0 or MIT.
  Highway: The Highway Project Authors; Apache-2.0 or BSD-3-Clause.

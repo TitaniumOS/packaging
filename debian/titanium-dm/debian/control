@@ -1,0 +1,22 @@
+Source: titanium-dm
+Section: x11
+Priority: optional
+Maintainer: Reion Wong <reionwong@gmail.com>
+Build-Depends: cmake (>= 3.22),
+               debhelper-compat (= 13),
+               titanium-toolkit,
+               libpam0g-dev,
+               libsystemd-dev
+Standards-Version: 4.7.2
+Homepage: https://github.com/TitaniumOS/titanium-dm
+
+Package: titanium-dm
+Architecture: any
+Depends: adduser,
+         titanium-compositor,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: Titanium display manager
+ Runs the Titanium login screen and the Wayland session a user logs in to,
+ Titanium or any other desktop in wayland-sessions, and hands the display
+ between them without a black frame or the console in between.

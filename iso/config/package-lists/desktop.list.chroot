@@ -1,6 +1,6 @@
 # Desktop
-cutefish-desktop
-cutefish-computer-use
+titanium-desktop
+titanium-computer-use
 xwayland
 xdg-user-dirs
 
@@ -121,7 +121,7 @@ chromium-sandbox
 fastfetch
 
 # Installer, with the boot loader programs it puts on the disk
-cutefish-installer
+titanium-installer
 efibootmgr
 os-prober
 shim-signed

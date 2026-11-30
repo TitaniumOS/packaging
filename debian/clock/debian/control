@@ -1,23 +1,23 @@
-Source: cutefish-clock
+Source: titanium-clock
 Section: utils
 Priority: optional
 Maintainer: Reion Wong <reionwong@gmail.com>
 Build-Depends: cmake,
                debhelper-compat (= 13),
-               cutefish-toolkit,
+               titanium-toolkit,
                libicu-dev,
                libpipewire-0.3-dev,
                pkg-config
 Standards-Version: 4.7.2
-Homepage: https://github.com/cutefishos/clock
+Homepage: https://github.com/TitaniumOS/clock
 
-Package: cutefish-clock
+Package: titanium-clock
 Architecture: any
-Depends: cutefish-toolkit,
+Depends: titanium-toolkit,
          tzdata,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: CutefishOS Clock
+Description: Titanium Clock
  World clock, alarms, stopwatch and timers. Alarms and timers ring from
- cutefish-clock-alarms, a small service started with the session, while the
+ titanium-clock-alarms, a small service started with the session, while the
  window is closed.

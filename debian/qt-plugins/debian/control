@@ -1,4 +1,4 @@
-Source: cutefish-qt-plugins
+Source: titanium-qt-plugins
 Section: devel
 Priority: optional
 Maintainer: Reion Wong <reionwong@gmail.com>
@@ -16,10 +16,10 @@ Build-Depends: cmake,
                qt6-declarative-dev,
                qt6-declarative-private-dev
 Standards-Version: 4.7.2
-Homepage: https://github.com/cutefishos/qt-plugins
+Homepage: https://github.com/TitaniumOS/qt-plugins
 
-Package: cutefish-qt-plugins
+Package: titanium-qt-plugins
 Architecture: any
 Depends: ${misc:Depends},
          ${shlibs:Depends}
-Description: CutefishOS Qt Plugins
+Description: Titanium Qt Plugins

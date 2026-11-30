@@ -2,7 +2,7 @@
 set -e
 
 if [ "$1" = "remove" ] || [ "$1" = "deconfigure" ]; then
-    update-alternatives --remove x-terminal-emulator /usr/bin/cutefish-terminal
+    update-alternatives --remove x-terminal-emulator /usr/bin/titanium-terminal
 fi
 
 #DEBHELPER#

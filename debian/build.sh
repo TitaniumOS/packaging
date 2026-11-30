@@ -3,13 +3,13 @@
 # this repository. Packages are built in dependency order, taken from the
 # Build-Depends and Depends in their control files. Each package is built from
 # its checkout's committed HEAD; the results go to out/debian/. A native
-# package, such as the cutefish-desktop metapackage, has no checkout and is
+# package, such as the titanium-desktop metapackage, has no checkout and is
 # built from its packaging alone. A package with a debian/<project>/upstream
-# file, such as cutefish-ghostty-vt, is built from the release tarballs it pins,
+# file, such as titanium-ghostty-vt, is built from the release tarballs it pins,
 # downloaded and checked against their SHA-256 and minisign signatures.
 #
 #   debian/build.sh                            # every package
-#   debian/build.sh cutefish-core settings     # just these
+#   debian/build.sh titanium-core settings     # just these
 #   debian/build.sh --install                  # every package, each installed
 #                                              # before the ones that need it
 #   debian/build.sh --snapshot                 # versioned after the commit,
@@ -18,7 +18,7 @@
 #   debian/build.sh --snapshot --build 20261020130000
 #                                              # and marked as this build,
 #                                              # e.g. 1.0~git20261020120000.1a2b3c4-1+ci20261020130000
-#   debian/build.sh --skip cutefish-webkit     # every package but this one
+#   debian/build.sh --skip titanium-webkit     # every package but this one
 set -Eeuo pipefail
 
 PACKAGING="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

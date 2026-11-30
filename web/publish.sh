@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Writes the front page of download.cutefish.org from the ISOs published in
+# Writes the front page of titaniumos.github.io/debian from the ISOs published in
 # the bucket and uploads it, with the R2 credentials of the environment.
 #
 #   web/publish.sh BUCKET
 set -Eeuo pipefail
 
 BUCKET="$1"
-BASE=https://download.cutefish.org/iso/nightly
+BASE=https://titaniumos.github.io/debian/iso/nightly
 
 s3() { aws s3 --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" "$@"; }
 

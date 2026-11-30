@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: cutefish-wallpapers
-Source: https://github.com/cutefishos/wallpapers
+Upstream-Name: titanium-wallpapers
+Source: https://github.com/TitaniumOS/wallpapers
 
 Files: *
 Copyright: The photographers of the Unsplash photos; avatars/README.md credits

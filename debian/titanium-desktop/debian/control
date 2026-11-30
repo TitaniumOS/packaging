@@ -1,0 +1,44 @@
+Source: titanium-desktop
+Section: metapackages
+Priority: optional
+Maintainer: Reion Wong <reionwong@gmail.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/TitaniumOS/packaging
+
+Package: titanium-desktop
+Architecture: all
+Depends: titanium-calculator,
+         titanium-calendar,
+         titanium-clock,
+         titanium-compositor,
+         titanium-core,
+         titanium-disk-utility,
+         titanium-dm,
+         titanium-filemanager,
+         titanium-framework,
+         titanium-icon-theme,
+         titanium-plymouth-theme,
+         titanium-preview,
+         titanium-qt-plugins,
+         titanium-settings,
+         titanium-system-monitor,
+         titanium-terminal,
+         titanium-text-editor,
+         titanium-toolkit,
+         titanium-video-player,
+         titanium-wallpapers,
+         sound-theme-freedesktop,
+         xdg-desktop-portal-titanium,
+         ${misc:Depends}
+Recommends: titanium-computer-use,
+            fonts-inter,
+            fonts-noto-cjk,
+            fonts-noto-color-emoji,
+            fonts-noto-core,
+            fonts-noto-mono
+Description: Titanium desktop environment
+ This metapackage installs the complete Titanium desktop: the compositor and
+ shell, the display manager, the system components and the applications.
+ It also makes Firefox show its menus in the global menu bar by default.

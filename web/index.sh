@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Writes the front page of download.cutefish.org to standard output, with
+# Writes the front page of titaniumos.github.io/debian to standard output, with
 # one download per published ISO: NAME.iso of SIZE bytes for ARCH, built at
 # DATE.
 #
@@ -7,8 +7,8 @@
 set -Eeuo pipefail
 
 FINGERPRINT="5F52 7F0C B976 4BA0 AF99  BAE5 F4A4 30BC 9E10 91A7"
-BLOG="https://cutefish.org/blog/how-cutefish-is-built/"
-VERSION="$(awk '$1 == "cutefish-desktop" { print $2 }' "$(dirname "$0")/../versions")"
+BLOG="https://titaniumos.github.io/blog/how-titanium-is-built/"
+VERSION="$(awk '$1 == "titanium-desktop" { print $2 }' "$(dirname "$0")/../versions")"
 
 header() {
   cat << EOF
@@ -66,9 +66,9 @@ footer() {
   cat << EOF
 <footer>
 Built and published by
-<a href="https://github.com/cutefishos/packaging/actions">GitHub Actions</a>
-from <a href="https://github.com/cutefishos/packaging">cutefishos/packaging</a>.
-See <a href="$BLOG">how Cutefish packages are built</a>.
+<a href="https://github.com/TitaniumOS/packaging/actions">GitHub Actions</a>
+from <a href="https://github.com/TitaniumOS/packaging">titaniumos/packaging</a>.
+See <a href="$BLOG">how Titanium packages are built</a>.
 </footer>
 </main>
 <script>
@@ -86,16 +86,16 @@ EOF
 }
 
 root() {
-  header "Cutefish Downloads"
+  header "Titanium Downloads"
   cat << EOF
-<h1>Cutefish Downloads</h1>
-<p class="lead">Live ISOs of Cutefish and the APT repository of Cutefish
+<h1>Titanium Downloads</h1>
+<p class="lead">Live ISOs of Titanium and the APT repository of Titanium
 Desktop, built from the latest code every night. Nothing here is an official
 release yet.</p>
 
-<h2>Cutefish $VERSION nightly ISO</h2>
-<p>The newest live ISO of Cutefish $VERSION on Debian 13, built from the latest code: try
-Cutefish from a USB stick and install it from there. It is meant for testing;
+<h2>Titanium $VERSION nightly ISO</h2>
+<p>The newest live ISO of Titanium $VERSION on Debian 13, built from the latest code: try
+Titanium from a USB stick and install it from there. It is meant for testing;
 only the newest one is kept.</p>
 EOF
   while (( $# >= 4 )); do
@@ -103,27 +103,27 @@ EOF
     shift 4
   done
   cat << EOF
-<p>Compare the checksum, then verify that the ISO was built by the Cutefish
+<p>Compare the checksum, then verify that the ISO was built by the Titanium
 workflow and not changed since, with the
 <a href="https://cli.github.com/">GitHub CLI</a> 2.49 or later:</p>
 <pre><code>sha256sum -c NAME.iso.sha256
-gh attestation verify NAME.iso --repo cutefishos/packaging</code></pre>
+gh attestation verify NAME.iso --repo titaniumos/packaging</code></pre>
 <p><a href="/iso/nightly/LATEST-amd64">LATEST-amd64</a> and
 <a href="/iso/nightly/LATEST-arm64">LATEST-arm64</a> always name the newest ISO,
 for scripts.</p>
 
 <h2>APT repository for Debian 13</h2>
-<p>To add Cutefish Desktop to Debian 13 (trixie) on amd64 or arm64, download the key,
+<p>To add Titanium Desktop to Debian 13 (trixie) on amd64 or arm64, download the key,
 check that its fingerprint is the one below, and add the repository:</p>
-<pre><code>sudo curl -fsSLo /etc/apt/keyrings/cutefish.asc https://download.cutefish.org/debian/cutefish.asc
-gpg --show-keys /etc/apt/keyrings/cutefish.asc
-echo "deb [signed-by=/etc/apt/keyrings/cutefish.asc] https://download.cutefish.org/debian trixie-nightly main" \\
-  | sudo tee /etc/apt/sources.list.d/cutefish.list
+<pre><code>sudo curl -fsSLo /etc/apt/keyrings/titanium.asc https://titaniumos.github.io/debian/debian/titanium.asc
+gpg --show-keys /etc/apt/keyrings/titanium.asc
+echo "deb [signed-by=/etc/apt/keyrings/titanium.asc] https://titaniumos.github.io/debian/debian trixie-nightly main" \\
+  | sudo tee /etc/apt/sources.list.d/titanium.list
 sudo apt update
-sudo apt install cutefish-desktop</code></pre>
+sudo apt install titanium-desktop</code></pre>
 
 <h2>Signing key</h2>
-<pre><code>Cutefish Archive &lt;reionwong@gmail.com&gt;
+<pre><code>Titanium Archive &lt;reionwong@gmail.com&gt;
 ed25519, fingerprint $FINGERPRINT</code></pre>
 <p>Only the build workflow can sign with it.</p>
 
@@ -132,7 +132,7 @@ ed25519, fingerprint $FINGERPRINT</code></pre>
 project the newest build used, and
 <a href="/debian/dists/trixie-nightly/SHA256SUMS">SHA256SUMS</a> the checksum of every
 file it made. Each file also has a
-<a href="https://github.com/cutefishos/packaging/attestations">build provenance attestation</a>.</p>
+<a href="https://github.com/TitaniumOS/packaging/attestations">build provenance attestation</a>.</p>
 EOF
   footer
 }

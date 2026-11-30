@@ -1,21 +1,21 @@
-Source: cutefish-terminal
+Source: titanium-terminal
 Section: devel
 Priority: optional
 Maintainer: Reion Wong <reionwong@gmail.com>
 Build-Depends: cmake,
                debhelper-compat (= 13),
-               cutefish-toolkit,
-               cutefish-ghostty-vt-dev,
+               titanium-toolkit,
+               titanium-ghostty-vt-dev,
                libpcre2-dev,
                libxkbcommon-dev,
                pkg-config
 Standards-Version: 4.7.2
-Homepage: https://github.com/cutefishos/terminal
+Homepage: https://github.com/TitaniumOS/terminal
 
-Package: cutefish-terminal
+Package: titanium-terminal
 Architecture: any
-Depends: cutefish-toolkit,
+Depends: titanium-toolkit,
          ${misc:Depends},
          ${shlibs:Depends}
 Provides: x-terminal-emulator
-Description: CutefishOS Terminal
+Description: Titanium Terminal

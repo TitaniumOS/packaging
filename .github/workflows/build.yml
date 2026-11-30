@@ -21,7 +21,7 @@ concurrency:
 
 env:
   SUITE: trixie-nightly
-  BUCKET: cutefish-deb
+  BUCKET: titanium-deb
 
 jobs:
   changes:
@@ -45,7 +45,7 @@ jobs:
             grep -qs native "debian/$project/debian/source/format" && continue
             # Built from a pinned release, which the packaging commit names.
             [[ -f "debian/$project/upstream" ]] && continue
-            echo "$project $(git ls-remote "https://github.com/cutefishos/$project.git" HEAD | cut -f 1)" >> commits
+            echo "$project $(git ls-remote "https://github.com/TitaniumOS/$project.git" HEAD | cut -f 1)" >> commits
           done < versions
           cat commits
 
@@ -53,7 +53,7 @@ jobs:
           # publish; a push or a manual run always builds.
           changed=true
           if [[ "$GITHUB_EVENT_NAME" == schedule ]] \
-             && curl -fsSL "https://download.cutefish.org/debian/dists/$SUITE/commits" | cmp -s - commits; then
+             && curl -fsSL "https://titaniumos.github.io/debian/debian/dists/$SUITE/commits" | cmp -s - commits; then
             changed=false
             echo "Nothing changed since the last publish." >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -96,9 +96,9 @@ jobs:
           COMMITS: ${{ needs.changes.outputs.commits }}
         run: |
           echo "$COMMITS" | while read -r project commit; do
-            [[ "$project" == packaging || "$project" == cutefish-webkit ]] && continue
+            [[ "$project" == packaging || "$project" == titanium-webkit ]] && continue
             git init --quiet "$project"
-            git -C "$project" fetch --quiet --depth 1 "https://github.com/cutefishos/$project.git" "$commit"
+            git -C "$project" fetch --quiet --depth 1 "https://github.com/TitaniumOS/$project.git" "$commit"
             git -C "$project" checkout --quiet --detach FETCH_HEAD
           done
 
@@ -106,14 +106,14 @@ jobs:
       - name: Cache Skia
         uses: actions/cache@v6
         with:
-          path: cutefish-toolkit/third_party/skia
-          key: skia-${{ matrix.arch }}-${{ hashFiles('cutefish-toolkit/scripts/fetch-skia.sh') }}
+          path: titanium-toolkit/third_party/skia
+          key: skia-${{ matrix.arch }}-${{ hashFiles('titanium-toolkit/scripts/fetch-skia.sh') }}
 
       - name: Fetch Skia
-        run: cutefish-toolkit/scripts/fetch-skia.sh
+        run: titanium-toolkit/scripts/fetch-skia.sh
 
       - name: Fetch PDFium
-        run: cutefish-framework/scripts/fetch-pdfium.sh
+        run: titanium-framework/scripts/fetch-pdfium.sh
 
       - name: Build
         env:
@@ -136,11 +136,11 @@ jobs:
                 minisign \
                 xz-utils
 
-              # cutefish-ghostty-vt builds with a pinned Zig, which Debian does not package.
-              export PATH="$(packaging/debian/cutefish-ghostty-vt/fetch-zig.sh /opt):$PATH"
+              # titanium-ghostty-vt builds with a pinned Zig, which Debian does not package.
+              export PATH="$(packaging/debian/titanium-ghostty-vt/fetch-zig.sh /opt):$PATH"
 
               git config --global --add safe.directory "*"
-              packaging/debian/build.sh --install --snapshot --build "$BUILD" --skip cutefish-webkit
+              packaging/debian/build.sh --install --snapshot --build "$BUILD" --skip titanium-webkit
             '
           sudo chown -R "$(id -u):$(id -g)" packaging/out
 
@@ -180,14 +180,14 @@ jobs:
         id: commit
         env:
           COMMITS: ${{ needs.changes.outputs.commits }}
-        run: echo "commit=$(echo "$COMMITS" | awk '$1 == "cutefish-webkit" { print $2 }')" >> "$GITHUB_OUTPUT"
+        run: echo "commit=$(echo "$COMMITS" | awk '$1 == "titanium-webkit" { print $2 }')" >> "$GITHUB_OUTPUT"
 
       - name: Cache the packages
         id: cache
         uses: actions/cache@v6
         with:
           path: packaging/out/debian
-          key: webkit-${{ matrix.arch }}-${{ steps.commit.outputs.commit }}-${{ hashFiles('packaging/debian/cutefish-webkit/**', 'packaging/debian/build.sh') }}
+          key: webkit-${{ matrix.arch }}-${{ steps.commit.outputs.commit }}-${{ hashFiles('packaging/debian/titanium-webkit/**', 'packaging/debian/build.sh') }}
 
       - name: Free disk space
         if: steps.cache.outputs.cache-hit != 'true'
@@ -200,9 +200,9 @@ jobs:
         env:
           COMMIT: ${{ steps.commit.outputs.commit }}
         run: |
-          git init --quiet cutefish-webkit
-          git -C cutefish-webkit fetch --quiet --depth 1 https://github.com/cutefishos/cutefish-webkit.git "$COMMIT"
-          git -C cutefish-webkit checkout --quiet --detach FETCH_HEAD
+          git init --quiet titanium-webkit
+          git -C titanium-webkit fetch --quiet --depth 1 https://github.com/TitaniumOS/titanium-webkit.git "$COMMIT"
+          git -C titanium-webkit checkout --quiet --detach FETCH_HEAD
 
       - name: Build
         if: steps.cache.outputs.cache-hit != 'true'
@@ -225,7 +225,7 @@ jobs:
                 xz-utils
 
               git config --global --add safe.directory "*"
-              packaging/debian/build.sh --install --snapshot --build "$BUILD" cutefish-webkit
+              packaging/debian/build.sh --install --snapshot --build "$BUILD" titanium-webkit
             '
           sudo chown -R "$(id -u):$(id -g)" packaging/out
           rm -f packaging/out/debian/*-dbgsym_*
@@ -326,7 +326,7 @@ jobs:
       - name: Upload repository
         uses: actions/upload-artifact@v7
         with:
-          name: cutefish-debian-13
+          name: titanium-debian-13
           path: repo/
           if-no-files-found: error
           retention-days: 7
@@ -349,14 +349,14 @@ jobs:
       - name: Download repository
         uses: actions/download-artifact@v8
         with:
-          name: cutefish-debian-13
+          name: titanium-debian-13
           path: repo
 
       - name: Install
         run: |
           signed=trusted=yes
           if [[ -f "repo/dists/$SUITE/InRelease" ]]; then
-            signed=signed-by=/repo/cutefish.asc
+            signed=signed-by=/repo/titanium.asc
           fi
           docker run --rm \
             -v "$PWD/repo:/repo:ro" \
@@ -365,10 +365,10 @@ jobs:
             -e DEBIAN_FRONTEND=noninteractive \
             debian:trixie \
             bash -euo pipefail -c '
-              echo "deb [$SIGNED] file:/repo $SUITE main" > /etc/apt/sources.list.d/cutefish.list
+              echo "deb [$SIGNED] file:/repo $SUITE main" > /etc/apt/sources.list.d/titanium.list
               apt-get update
-              apt-get install -y cutefish-desktop cutefish-webkit
-              dpkg -l | grep cutefish
+              apt-get install -y titanium-desktop titanium-webkit
+              dpkg -l | grep titanium
             '
 
   publish:
@@ -388,7 +388,7 @@ jobs:
       - name: Download repository
         uses: actions/download-artifact@v8
         with:
-          name: cutefish-debian-13
+          name: titanium-debian-13
           path: repo
 
       - name: Publish
@@ -408,7 +408,7 @@ jobs:
           # ones are removed only after the indexes stop naming them.
           s3 sync "repo/pool/$SUITE" "s3://$BUCKET/debian/pool/$SUITE"
           s3 sync "repo/dists/$SUITE" "s3://$BUCKET/debian/dists/$SUITE" --delete
-          s3 cp repo/cutefish.asc "s3://$BUCKET/debian/cutefish.asc"
+          s3 cp repo/titanium.asc "s3://$BUCKET/debian/titanium.asc"
           packaging/web/publish.sh "$BUCKET"
           s3 sync "repo/pool/$SUITE" "s3://$BUCKET/debian/pool/$SUITE" --delete
 

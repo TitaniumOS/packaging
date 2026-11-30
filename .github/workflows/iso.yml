@@ -59,8 +59,8 @@ jobs:
         env:
           STAMP: ${{ needs.stamp.outputs.stamp }}
         run: |
-          version="$(awk '$1 == "cutefish-desktop" { print $2 }' versions)"
-          echo "NAME=cutefish-$version-nightly-$STAMP-${{ matrix.arch }}" >> "$GITHUB_ENV"
+          version="$(awk '$1 == "titanium-desktop" { print $2 }' versions)"
+          echo "NAME=titanium-$version-nightly-$STAMP-${{ matrix.arch }}" >> "$GITHUB_ENV"
 
       - name: Build ISO
         run: |
@@ -114,7 +114,7 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
-          BUCKET: cutefish-deb
+          BUCKET: titanium-deb
           KEEP: 1
         run: |
           if [[ -z "$R2_ACCOUNT_ID" ]]; then
@@ -165,7 +165,7 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
-          BUCKET: cutefish-deb
+          BUCKET: titanium-deb
         run: |
           if [[ -z "$R2_ACCOUNT_ID" ]]; then
             echo "R2 is not configured; skipping."

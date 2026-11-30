@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: cutefish-qt-plugins
-Source: https://github.com/cutefishos/qt-plugins
+Upstream-Name: titanium-qt-plugins
+Source: https://github.com/TitaniumOS/qt-plugins
 
 Files: *
 Copyright: Reion Wong <reionwong@gmail.com>

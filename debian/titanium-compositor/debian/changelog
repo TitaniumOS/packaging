@@ -1,0 +1,6 @@
+titanium-compositor (1.0-1) UNRELEASED; urgency=medium
+
+  * Initial release.
+  * Version every Titanium package 1.0.
+
+ -- Reion Wong <reionwong@gmail.com>  Tue, 20 Oct 2026 07:03:34 +0800

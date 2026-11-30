@@ -80,8 +80,8 @@ for index in "${indexes[@]}"; do
 done
 
 apt-ftparchive \
-  -o APT::FTPArchive::Release::Origin=Cutefish \
-  -o APT::FTPArchive::Release::Label=Cutefish \
+  -o APT::FTPArchive::Release::Origin=Titanium \
+  -o APT::FTPArchive::Release::Label=Titanium \
   -o APT::FTPArchive::Release::Suite="$SUITE" \
   -o APT::FTPArchive::Release::Codename="$SUITE" \
   -o APT::FTPArchive::Release::Architectures="${ARCHITECTURES[*]}" \
@@ -93,7 +93,7 @@ mv "$ROOT/Release.tmp" "$dists/Release"
 if [[ "$SIGN" == true ]]; then
   gpg --batch --yes --clearsign -o "$dists/InRelease" "$dists/Release"
   gpg --batch --yes --armor --detach-sign -o "$dists/Release.gpg" "$dists/Release"
-  gpg --batch --yes --armor --export -o "$ROOT/cutefish.asc"
+  gpg --batch --yes --armor --export -o "$ROOT/titanium.asc"
 fi
 
 echo "==> $SUITE (${ARCHITECTURES[*]}): $(find "$pool" -name '*.deb' | wc -l) packages in $ROOT"

@@ -1,0 +1,28 @@
+Source: xdg-desktop-portal-titanium
+Section: x11
+Priority: optional
+Maintainer: Reion Wong <reionwong@gmail.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               titanium-toolkit,
+               pkg-config,
+               libwayland-bin,
+               libwayland-dev,
+               wayland-protocols (>= 1.39),
+               libdrm-dev,
+               libgbm-dev,
+               libpipewire-0.3-dev,
+               libsystemd-dev
+Standards-Version: 4.7.2
+Homepage: https://github.com/TitaniumOS/xdg-desktop-portal-titanium
+
+Package: xdg-desktop-portal-titanium
+Architecture: any
+Depends: xdg-desktop-portal,
+         titanium-toolkit,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Recommends: titanium-compositor
+Description: xdg-desktop-portal backend for Titanium
+ File chooser, screenshot, screen cast and the other desktop portals of the
+ Titanium desktop, for sandboxed and other applications.

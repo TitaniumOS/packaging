@@ -1,13 +1,13 @@
-Source: cutefish-wallpapers
+Source: titanium-wallpapers
 Section: devel
 Priority: optional
 Maintainer: Reion Wong <reionwong@gmail.com>
 Build-Depends: cmake,
                debhelper-compat (= 13)
 Standards-Version: 4.7.2
-Homepage: https://github.com/cutefishos/wallpapers
+Homepage: https://github.com/TitaniumOS/wallpapers
 
-Package: cutefish-wallpapers
+Package: titanium-wallpapers
 Architecture: all
 Depends: ${misc:Depends}
-Description: CutefishOS Wallpapers
+Description: Titanium Wallpapers

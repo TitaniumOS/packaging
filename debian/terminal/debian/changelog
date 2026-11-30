@@ -1,12 +1,12 @@
-cutefish-terminal (1.0-1) UNRELEASED; urgency=medium
+titanium-terminal (1.0-1) UNRELEASED; urgency=medium
 
-  * Move the packaging to https://github.com/cutefishos/packaging.
-  * Version every Cutefish package 1.0.
+  * Move the packaging to https://github.com/TitaniumOS/packaging.
+  * Version every Titanium package 1.0.
 
  -- Reion Wong <reionwong@gmail.com>  Tue, 20 Oct 2026 07:03:34 +0800
 
-cutefish-terminal (0.7) UNRELEASED; urgency=low
+titanium-terminal (0.7) UNRELEASED; urgency=low
 
-  * Initial release (CutefishOS)  <reionwong@gmail.com>
+  * Initial release (Titanium)  <reionwong@gmail.com>
 
  -- Reion Wong <reionwong@gmail.com>  Mon, 27 Dec 2021 11:12:27 +0800

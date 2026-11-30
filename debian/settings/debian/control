@@ -1,11 +1,11 @@
-Source: cutefish-settings
+Source: titanium-settings
 Section: devel
 Priority: optional
 Maintainer: Reion Wong <reionwong@gmail.com>
 Build-Depends: cmake,
                debhelper-compat (= 13),
-               cutefish-toolkit,
-               cutefish-framework,
+               titanium-toolkit,
+               titanium-framework,
                libicu-dev,
                libcrypt-dev,
                libexpat1-dev,
@@ -17,14 +17,14 @@ Build-Depends: cmake,
                libxkbcommon-dev,
                pkg-config
 Standards-Version: 4.7.2
-Homepage: https://github.com/cutefishos/settings
+Homepage: https://github.com/TitaniumOS/settings
 
-Package: cutefish-settings
+Package: titanium-settings
 Architecture: any
 Depends: power-profiles-daemon,
-         cutefish-toolkit,
-         cutefish-framework,
-         cutefish-wallpapers,
+         titanium-toolkit,
+         titanium-framework,
+         titanium-wallpapers,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: Cutefish Settings
+Description: Titanium Settings
