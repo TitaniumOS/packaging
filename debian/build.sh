@@ -178,16 +178,31 @@ install_built() {
 # take its files over into out/debian/restored for publication.
 resume() {
   local project="$1" source="$2" version="$3" rdir="$RESUME/$1"
+  [[ -d "$rdir" ]] || return 1
+  # apt accepts a .deb argument only by a path that names a file
+  # unambiguously — absolute, or ./ or ../ relative — so whatever
+  # --resume was given, the binaries enter the install absolutely.
+  rdir="$(cd "$rdir" && pwd)"
   [[ -f "$rdir/${source}_${version}.dsc" ]] || return 1
   local debs=() deb
   shopt -s nullglob
-  for deb in "$rdir/${source}_${version}_"*.deb; do
+  # Every binary of the source at exactly the version the manifest calls
+  # for, whatever the binary packages are named: a source's binaries do
+  # not carry the source's name necessarily (titanium-ghostty-vt's only
+  # binary is titanium-ghostty-vt-dev, for example).
+  for deb in "$rdir"/*_"${version}"_*.deb; do
     [[ "$deb" == *-dbgsym_* ]] || debs+=("$deb")
   done
   shopt -u nullglob
   (( ${#debs[@]} > 0 )) || { echo "Error: $rdir has the source of $source $version but no binaries" >&2; exit 1; }
   if [[ "$INSTALL" == true ]]; then
-    "${SUDO[@]}" apt-get install --yes --reinstall "${debs[@]}"
+    # resume runs as an if condition, where set -e is suspended: a failed
+    # install must fail the build here, at its cause, not at the first
+    # package that needed these binaries.
+    if ! "${SUDO[@]}" apt-get install --yes --reinstall "${debs[@]}"; then
+      echo "Error: installing the reused binaries of $source $version failed" >&2
+      exit 1
+    fi
   fi
   mkdir -p "$OUT/restored"
   cp -a "$rdir"/. "$OUT/restored"/
