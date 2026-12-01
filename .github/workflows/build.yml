@@ -67,10 +67,11 @@ jobs:
       # The published manifest names the snapshot its packages came from;
       # when Pages cannot answer, the newest published snapshot stands in.
       # Separately, the runs since the last publication that planned and
-      # built are recovered from, newest first and up to three deep: a
-      # failure chain leaves finished packages only the older runs carry,
-      # so an interrupted build loses nothing it -- or the run before it
-      # -- had built. Only a published manifest can prove the archive is
+      # built are recovered from, newest first and up to six deep: a
+      # failure chain leaves finished packages -- and the source tarballs
+      # only its oldest runs uploaded -- scattered across the chain, so
+      # an interrupted build loses nothing it, or any run before it, had
+      # built. Only a published manifest can prove the archive is
       # already current.
       - name: Resolve the published state
         id: published
@@ -108,7 +109,7 @@ jobs:
               fi
               recover_runs="$recover_runs $run"
               echo "Recovering packages from run $run."
-              (( $(wc -w <<<"$recover_runs") >= 3 )) && break
+              (( $(wc -w <<<"$recover_runs") >= 6 )) && break
             fi
           done < <(gh run list --repo "$GITHUB_REPOSITORY" --branch main \
                      --workflow build.yml -L 8 --json databaseId --jq \
@@ -241,13 +242,58 @@ jobs:
             done < <(grep -v '^#' state/manifest.new)
           fi
           if [[ "$RECOVER_RUNS" != none && -n "$RECOVER" ]]; then
-            # Every interrupted run of the failure chain, merged: its own
-            # builds sit at the artifact's root, the packages it restored
-            # under its flat restored/ -- and the runs before it hold the
-            # packages the newer ones never reached. File names carry the
-            # version, so a stale one never matches what is restored.
+            # Every interrupted run of the failure chain, newest first, and
+            # only as many as the recovery still needs: a run's own builds
+            # sit at its artifact's root, the packages it restored under its
+            # flat restored/, and the oldest runs hold the source tarballs
+            # the newer ones never carried. File names carry the version, so
+            # a stale one never matches what is restored.
             mkdir -p recovered
+            names_of() {
+              awk '/^(Checksums-Sha512|Checksums-Sha256|Checksums-Sha1|Files):/{on=1;next}
+                   /^[^[:space:]]/{on=0}
+                   on && NF >= 3 {print $NF}' "$1" 2>/dev/null
+            }
+            # A record of a project's exact version, wherever in the chain's
+            # artifacts it sits: the .changes of its build, its .dsc.
+            record_of() {
+              local path
+              for path in "recovered/${1}_${2}${3}" "recovered/restored/${1}_${2}${3}"; do
+                [[ -f "$path" ]] && { echo "$path"; return 0; }
+              done
+              return 1
+            }
+            # A project's recovery is complete only when both its records
+            # and every file they name -- its binaries, whatever they are
+            # named, and its whole source -- are in the artifacts: a source
+            # missing its tarballs rebuilds instead, because the build
+            # exports fresh tarballs from the checkouts and a half source
+            # must never reach the archive.
+            project_recovered() {
+              local project="$1" source="$2" version="$3" record name
+              case " $RECOVER " in
+                *" $project "*) ;;
+                *) return 0 ;;
+              esac
+              record_of "$source" "$version" "_amd64.changes" >/dev/null || return 1
+              record_of "$source" "$version" ".dsc" >/dev/null || return 1
+              for record in "$(record_of "$source" "$version" "_amd64.changes")" \
+                            "$(record_of "$source" "$version" ".dsc")"; do
+                while read -r name; do
+                  [[ "$name" == *-dbgsym_* ]] && continue
+                  [[ -f "recovered/$name" || -f "recovered/restored/$name" ]] || return 1
+                done < <(names_of "$record")
+              done
+              return 0
+            }
+            all_recovered() {
+              while read -r project source version _; do
+                project_recovered "$project" "$source" "$version" || return 1
+              done < <(grep -v '^#' state/manifest.new)
+              return 0
+            }
             for run in $RECOVER_RUNS; do
+              all_recovered && break
               gh run download "$run" --repo TitaniumOS/packaging \
                 --name packages-amd64 --dir recovered \
                 || echo "Run $run's packages are gone; continuing without it."
@@ -255,27 +301,24 @@ jobs:
             while read -r project source version _; do
               case " $RECOVER " in
                 *" $project "*)
+                  if ! project_recovered "$project" "$source" "$version"; then
+                    echo "==> [$project] not recovered whole; building it."
+                    continue
+                  fi
                   mkdir -p "restored/$project"
-                  for dir in recovered recovered/restored; do
-                    # The source's own files...
-                    for file in "$dir/${source}_${version}"*; do
-                      [[ -f "$file" ]] && cp "$file" "restored/$project/"
-                    done
-                    # ...and every binary that build produced, which does
-                    # not carry the source's name necessarily
-                    # (titanium-ghostty-vt's only binary is
-                    # titanium-ghostty-vt-dev): the changes file of that
-                    # very build names each one. Debug symbols stay out.
-                    if [[ -f "$dir/${source}_${version}_amd64.changes" ]]; then
-                      awk '/^(Checksums-Sha512|Checksums-Sha256|Checksums-Sha1|Files):/{on=1;next}
-                           /^[^[:space:]]/{on=0}
-                           on && NF >= 3 {print $NF}' \
-                        "$dir/${source}_${version}_amd64.changes" \
-                        | while read -r file; do
-                            [[ "$file" == *-dbgsym_* ]] && continue
-                            [[ -f "$dir/$file" ]] && cp "$dir/$file" "restored/$project/"
-                          done
-                    fi
+                  cp "$(record_of "$source" "$version" "_amd64.changes")" "restored/$project/"
+                  cp "$(record_of "$source" "$version" ".dsc")" "restored/$project/"
+                  for record in "recovered/${source}_${version}_amd64.changes" \
+                                "recovered/restored/${source}_${version}_amd64.changes" \
+                                "recovered/${source}_${version}.dsc" \
+                                "recovered/restored/${source}_${version}.dsc"; do
+                    [[ -f "$record" ]] || continue
+                    while read -r name; do
+                      # Debug symbols stay out; the pool never carries them.
+                      [[ "$name" == *-dbgsym_* ]] && continue
+                      [[ -f "recovered/$name" ]] && cp "recovered/$name" "restored/$project/"
+                      [[ -f "recovered/restored/$name" ]] && cp "recovered/restored/$name" "restored/$project/"
+                    done < <(names_of "$record")
                   done
                   ;;
               esac

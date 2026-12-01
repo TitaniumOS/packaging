@@ -56,11 +56,19 @@ mkdir -p "$ROOT/$pool" "$ROOT/$dists/main/source"
 pool_of() {
   local file="$1" source
   case "$file" in
-    *.deb) source="$(dpkg-deb -f "$file" Source || dpkg-deb -f "$file" Package)" ;;
+    *.deb)
+      # dpkg-deb -f answers a missing Source field with nothing, and
+      # successfully: a binary whose source carries the same name ships
+      # no Source field at all, so the fallback by the || chain never
+      # ran and the empty name ended this script. The package's own
+      # name answers then.
+      source="$(dpkg-deb -f "$file" Source)"
+      [[ -n "$source" ]] || source="$(dpkg-deb -f "$file" Package)"
+      ;;
     *.dsc) source="$(sed -n 's/^Source: //p' "$file")" ;;
     *) return 1 ;;
   esac
-  [[ -n "$source" ]] || return 1
+  [[ -n "$source" ]] || { echo "Error: no source name answers for $file" >&2; return 1; }
   mkdir -p "$ROOT/$pool/$source"
   cp "$file" "$ROOT/$pool/$source/"
 }
@@ -112,6 +120,22 @@ if [[ -n "$MANIFEST" ]]; then
 fi
 
 cd "$ROOT"
+
+# Every source the pool claims must be whole: apt-ftparchive skips a
+# source whose files are missing and still answers success, so the pool
+# is verified against each .dsc's own records here, never trusted.
+while read -r dsc; do
+  dir="$(dirname "$dsc")"
+  while read -r file; do
+    [[ -f "$dir/$file" ]] || {
+      echo "Error: $(basename "$dsc") references $file, which the pool does not carry" >&2
+      exit 1
+    }
+  done < <(awk '/^(Checksums-Sha512|Checksums-Sha256|Checksums-Sha1|Files):/{on=1;next}
+               /^[^[:space:]]/{on=0}
+               on && NF >= 3 {print $NF}' "$dsc")
+done < <(find "$pool" -name '*.dsc' | sort)
+
 ARCHITECTURES=()
 while read -r architecture; do
   ARCHITECTURES+=("$architecture")
