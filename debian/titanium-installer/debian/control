@@ -4,6 +4,7 @@ Priority: optional
 Maintainer: Reion Wong <reionwong@gmail.com>
 Build-Depends: cmake,
                debhelper-compat (= 13),
+               libicu-dev,
                titanium-toolkit,
                pkg-config
 Standards-Version: 4.7.2
