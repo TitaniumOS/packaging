@@ -1,3 +1,22 @@
+titanium-plymouth-theme (1.1-1) UNRELEASED; urgency=medium
+
+  * The supplied static metallic Titanium logo replaces the animated
+    wordmark: pure black background, the logo centered and never animated,
+    the original loading indicator unchanged (220x3 track, 1.9 s sweep,
+    immediate start), GRUB theme and text fallback on the same black.
+  * Fix the missing boot logo: the wordmark sprite's centered position is
+    now actually applied (the previous script computed it but never set
+    it, so the logo rendered in the screen's top-left corner).
+  * Remove the obsolete animation infrastructure: the 52 pre-rendered
+    wordmark frames, the theme generator with its embedded Inter
+    ExtraLight outlines, the HTML design reference and the old
+    screenshots. The boot theme needs no browser, JavaScript, Python,
+    font or network at boot.
+  * Silent boot: the GRUB defaults now include quiet unconditionally, and
+    the live medium's boot beep is gone.
+
+ -- Titanium CI <titaniumos@users.noreply.github.com>  Mon, 01 Dec 2026 12:50:00 +0000
+
 titanium-plymouth-theme (1.0-1) UNRELEASED; urgency=medium
 
   * Move the packaging to https://github.com/TitaniumOS/packaging.
