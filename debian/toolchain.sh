@@ -15,5 +15,5 @@ PACKAGING="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   sed -n 's/^image: //p' "$PACKAGING/debian/build-env.txt"
   echo "build-sh $(sha256sum "$PACKAGING/debian/build.sh" | cut -d' ' -f1)"
   echo "libversion $(sha256sum "$PACKAGING/debian/libversion.sh" | cut -d' ' -f1)"
-  sha256sum "$PACKAGING/debian/build-env.txt" | sed 's/^/build-env /'
+  echo "build-env $(sha256sum "$PACKAGING/debian/build-env.txt" | cut -d' ' -f1)"
 } | sha256sum | cut -d' ' -f1
