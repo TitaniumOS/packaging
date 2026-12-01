@@ -1,4 +1,5 @@
-#!/usr/bin/env bash
+#!/usr/bin/make -f
+
 # The store's tests are development builds; the package build compiles the
 # store alone.
 
