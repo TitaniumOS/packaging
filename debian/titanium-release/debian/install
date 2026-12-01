@@ -1,1 +1,2 @@
 os-release.d/usr/lib/os-release usr/lib
+branding.d/usr/share/titanium/wordmark.png usr/share/titanium

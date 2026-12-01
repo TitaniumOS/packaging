@@ -151,6 +151,26 @@ repository needs.
 Change the project's line in `versions` and add a matching entry to its
 `debian/changelog` with `dch`.
 
+A distribution release — the number the ISO and its release carry — has
+one source: the `VERSION`, `VERSION_ID` and `PRETTY_NAME` of
+`debian/titanium-release/os-release.d/usr/lib/os-release`, which the
+`titanium-release` package installs as the system's os-release (and whose
+`VERSION_CODENAME=trixie` keeps the Debian package suites and the
+installer's medium selection working). To cut a release, set that file to
+the release's number, publish the archive, and dispatch the ISO release
+of the same number: the ISO workflow verifies the archive's
+`titanium-release` agrees with the release it is asked to cut, and
+refuses otherwise. Debian's own identity stays where the diversion put
+it, `/usr/lib/os-release.debian`, and is what the Settings page shows as
+the base system.
+
+The shared Titanium wordmark — `/usr/share/titanium/wordmark.png`,
+installed by `titanium-release` — is the exact transparent crop of the
+supplied metallic wordmark master, without resampling; the boot theme
+carries its own pre-filtered copy of the same artwork (Plymouth scales
+bilinearly, so its asset is pre-averaged; see its repository). Both
+derive from the one supplied master, and no repository redraws the mark.
+
 ## License
 
 Each package's licence is in its `debian/copyright`.

@@ -1,3 +1,14 @@
+titanium-installer (1.1-1) UNRELEASED; urgency=medium
+
+  * The Cutefish fish logo is gone: the installer shows the shared Titanium
+    wordmark (titanium-release's /usr/share/titanium/wordmark.png), drawn
+    through the toolkit's native raster image path instead of the SVG-only
+    logo widget, fitted with its wide proportions kept.
+  * The wordmark already reads "Titanium", so the welcome and progress
+    headings no longer repeat the name: "Welcome" and "Installing…".
+
+ -- Titanium CI <titaniumos@users.noreply.github.com>  Mon, 01 Dec 2026 17:10:00 +0000
+
 titanium-installer (1.0-1) UNRELEASED; urgency=medium
 
   * Initial release.

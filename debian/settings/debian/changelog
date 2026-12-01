@@ -1,3 +1,17 @@
+titanium-settings (1.1-1) UNRELEASED; urgency=medium
+
+  * The Cutefish fish logo is gone: the About page shows the shared Titanium
+    wordmark (titanium-release's /usr/share/titanium/wordmark.png), drawn
+    through the toolkit's native raster image path, fitted with its wide
+    proportions kept; no second "Titanium" heading or "Running on" line
+    repeats what the wordmark already says.
+  * The About page tells the release and the base apart: a "Titanium
+    release" row with the system's own version, and a "Base system" row
+    with the Debian identity the titanium-release diversion preserves at
+    /usr/lib/os-release.debian — shown only when that file is there.
+
+ -- Titanium CI <titaniumos@users.noreply.github.com>  Mon, 01 Dec 2026 17:10:00 +0000
+
 titanium-settings (1.0-1) UNRELEASED; urgency=medium
 
   * Move the packaging to https://github.com/TitaniumOS/packaging.

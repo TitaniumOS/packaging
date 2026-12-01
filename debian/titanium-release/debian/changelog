@@ -1,3 +1,19 @@
+titanium-release (1.1) UNRELEASED; urgency=medium
+
+  * Titanium's own release identity, separate from the Debian base:
+    VERSION, VERSION_ID and PRETTY_NAME now carry the Titanium product
+    release (0.1.2) instead of Debian's 13; NAME=Titanium, ID=titanium,
+    ID_LIKE=debian and VERSION_CODENAME=trixie (the installer selects the
+    medium's APT suite by it) are unchanged, and the diverted Debian
+    /usr/lib/os-release.debian keeps identifying the base.
+  * Ship the shared Titanium wordmark /usr/share/titanium/wordmark.png —
+    the supplied metallic wordmark, cropped to its lettering without
+    resampling — so every program presents the same OS mark; the installer
+    and Settings depend on this package and draw it instead of their old
+    Cutefish fish logos.
+
+ -- Titanium CI <titaniumos@users.noreply.github.com>  Mon, 01 Dec 2026 17:10:00 +0000
+
 titanium-release (1.0) UNRELEASED; urgency=medium
 
   * Initial release: Titanium's os-release, diverted over Debian's.

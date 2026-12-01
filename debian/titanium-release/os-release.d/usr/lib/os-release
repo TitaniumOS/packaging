@@ -1,9 +1,9 @@
 NAME="Titanium"
-VERSION="13 (Trixie)"
+VERSION="0.1.2"
 ID=titanium
 ID_LIKE=debian
-PRETTY_NAME="Titanium 13"
-VERSION_ID="13"
+PRETTY_NAME="Titanium 0.1.2"
+VERSION_ID="0.1.2"
 VERSION_CODENAME="trixie"
 HOME_URL="https://titaniumos.github.io/"
 SUPPORT_URL="https://github.com/TitaniumOS/"

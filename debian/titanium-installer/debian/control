@@ -11,7 +11,8 @@ Homepage: https://github.com/TitaniumOS/titanium-installer
 
 Package: titanium-installer
 Architecture: any
-Depends: titanium-toolkit,
+Depends: titanium-release,
+         titanium-toolkit,
          dosfstools,
          e2fsprogs,
          fdisk,
@@ -21,4 +22,6 @@ Depends: titanium-toolkit,
          ${shlibs:Depends}
 Description: Titanium installer
  Installs Titanium from the live system onto a disk. It is meant for the live
- image only: installing the system removes it.
+ image only: installing the system removes it. The Titanium wordmark it
+ presents comes from the titanium-release package's shared
+ /usr/share/titanium/wordmark.png.

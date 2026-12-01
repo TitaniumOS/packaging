@@ -12,7 +12,7 @@ filemanager 1.0
 titanium-ghostty-vt 1.0.1
 terminal 1.0
 xdg-desktop-portal-titanium 1.0
-settings 1.0
+settings 1.1
 system-monitor 1.0
 disk-utility 1.0
 clock 1.0
@@ -23,7 +23,7 @@ calculator 1.0
 preview 1.0
 titanium-compositor 1.0
 titanium-computer-use 1.0
-titanium-installer 1.0
+titanium-installer 1.1
 titanium-desktop 1.0
-titanium-release 1.0
+titanium-release 1.1
 titanium-archive-keyring 1.1

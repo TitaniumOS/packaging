@@ -22,9 +22,13 @@ Homepage: https://github.com/TitaniumOS/settings
 Package: titanium-settings
 Architecture: any
 Depends: power-profiles-daemon,
+         titanium-release,
          titanium-toolkit,
          titanium-framework,
          titanium-wallpapers,
          ${misc:Depends},
          ${shlibs:Depends}
 Description: Titanium Settings
+ The system's settings, About page included: it shows the Titanium wordmark
+ of the titanium-release package's shared /usr/share/titanium/wordmark.png,
+ the Titanium release and the Debian base as separate facts.
