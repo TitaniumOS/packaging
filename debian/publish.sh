@@ -129,6 +129,62 @@ for index in "${indexes[@]}"; do
   gzip -k -f -n "$index"
 done
 
+# The suite's AppStream catalog (DEP-11): the first-party components the
+# pool's packages describe with their metainfo files, composed by
+# appstreamcli with their icons rasterized from the Titanium theme, every
+# component carrying its package name. It is served where apt's appstream
+# integration fetches it, <component>/dep11/, so `apt update` brings the
+# store its own catalog.
+dep11_staging="$(mktemp -d)"
+trap 'rm -rf "${dep11_staging:?}"' EXIT
+dep11_root="$dep11_staging/root"
+mkdir -p "$dep11_root"
+while read -r deb; do
+  [[ "$deb" == *-dbgsym_* ]] && continue
+  # The data the catalog is composed from: the metainfo files, the desktop
+  # entries their components are found by, and the icons. Most packages
+  # carry none of these; tar's complaint about the empty patterns is
+  # expected and silenced, and a package too broken to read fails the
+  # index generation above.
+  (dpkg-deb --fsys-tarfile "$deb" \
+    | tar -x -C "$dep11_root" --wildcards \
+        './usr/share/metainfo/*' './usr/share/applications/*' './usr/share/icons/*') 2>/dev/null || true
+done < <(find "$pool" -name '*.deb' | sort)
+
+# The composition looks stock icons up in hicolor, so the Titanium theme's
+# application icons are staged there: resolved from the theme's own links,
+# scalable, so every requested size scales from them.
+if [[ -d "$dep11_root/usr/share/icons/Titanium" ]]; then
+  mkdir -p "$dep11_root/usr/share/icons/hicolor/scalable/apps"
+  cp -rL "$dep11_root"/usr/share/icons/Titanium/apps/scalable/. \
+         "$dep11_root/usr/share/icons/hicolor/scalable/apps/"
+fi
+
+python3 "$PACKAGING/debian/dep11.py" map "$pool" "$dep11_staging/pkgmap"
+appstreamcli compose --no-color --prefix=/usr \
+  --data-dir="$dep11_staging/catalog" \
+  --icons-dir="$dep11_staging/icons" \
+  --origin=titanium \
+  "$dep11_root"
+python3 "$PACKAGING/debian/dep11.py" inject \
+  "$dep11_staging/catalog/titanium.xml.gz" \
+  "$dep11_staging/catalog.xml" \
+  "$dep11_staging/pkgmap"
+
+for architecture in "${ARCHITECTURES[@]}"; do
+  dep11_dir="$dists/main/dep11"
+  mkdir -p "$dep11_dir"
+  appstreamcli convert "$dep11_staging/catalog.xml" "$dep11_dir/Components-$architecture.yml"
+  gzip -f -n "$dep11_dir/Components-$architecture.yml"
+done
+for size_dir in "$dep11_staging/icons"/*; do
+  [[ -d "$size_dir" ]] || continue
+  mkdir -p "$dists/main/dep11"
+  size="$(basename "$size_dir")"
+  tar -C "$dep11_staging/icons" -cf "$dists/main/dep11/icons-$size.tar" "$size"
+  gzip -f -n "$dists/main/dep11/icons-$size.tar"
+done
+
 apt-ftparchive \
   -o APT::FTPArchive::Release::Origin=Titanium \
   -o APT::FTPArchive::Release::Label=Titanium \

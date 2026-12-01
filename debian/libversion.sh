@@ -190,12 +190,21 @@ lv_compute_manifest() {
   # Computes the manifest of the current inputs and writes it to $1:
   # a "# build" header and "<project><TAB>source<TAB>version<TAB>fingerprint"
   # rows in dependency order. Requires LV_ORDER to be set (lv_order).
-  local out="$1" project kind source version pkg8 fingerprint
+  # Any project names after $1 limit the manifest to their rows -- the
+  # dependency closure of a selected build; none means every project.
+  local out="$1"; shift
+  local project kind source version pkg8 fingerprint
+  local -A wanted=()
+  for project in "$@"; do wanted[$project]=1; done
+  if (( ${#wanted[@]} == 0 )); then
+    for project in "${LV_ORDER[@]}"; do wanted[$project]=1; done
+  fi
   : > "$out"
   local work
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' RETURN
   for project in "${LV_ORDER[@]}"; do
+    [[ -n "${wanted[$project]:-}" ]] || continue
     kind="$(lv_kind "$project")"
     source="$(lv_changelog_field "$project" Source)"
     # Only the project's own Titanium dependencies, in the order they were

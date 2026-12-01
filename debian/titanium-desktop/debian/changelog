@@ -1,3 +1,18 @@
+titanium-desktop (1.1) UNRELEASED; urgency=medium
+
+  * The desktop ships its software ecosystem with the Titanium 0.2.0
+    release: the App Store (titanium-store), which installs, updates and
+    removes applications through PackageKit and Flatpak, and Firefox ESR
+    as the web browser -- Debian's own prebuilt package, not compiled
+    here and not the reserved WebKit port.
+  * The desktop's own defaults name that browser for the web: the
+    x-scheme-handler family and the document types answer to
+    firefox-esr.desktop through /etc/xdg/titanium-mimeapps.list, which a
+    user's own choice still overrides. The global-menu policies the
+    package already carries apply to it unchanged.
+
+ -- Titanium CI <titaniumos@users.noreply.github.com>  Mon, 01 Dec 2026 17:20:00 +0000
+
 titanium-desktop (1.0) UNRELEASED; urgency=medium
 
   * Initial release.

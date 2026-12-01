@@ -9,7 +9,8 @@ Homepage: https://github.com/TitaniumOS/packaging
 
 Package: titanium-desktop
 Architecture: all
-Depends: titanium-archive-keyring,
+Depends: firefox-esr,
+         titanium-archive-keyring,
          titanium-calculator,
          titanium-calendar,
          titanium-clock,
@@ -25,6 +26,7 @@ Depends: titanium-archive-keyring,
          titanium-qt-plugins,
          titanium-release,
          titanium-settings,
+         titanium-store,
          titanium-system-monitor,
          titanium-terminal,
          titanium-text-editor,

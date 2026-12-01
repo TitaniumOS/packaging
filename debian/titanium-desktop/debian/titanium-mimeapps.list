@@ -1,0 +1,10 @@
+# The desktop's own defaults. Firefox ESR -- Debian's own prebuilt, the
+# only web engine the distribution ships -- answers for the web, and a
+# user's own choice always overrides this.
+[Default Applications]
+x-scheme-handler/http=firefox-esr.desktop
+x-scheme-handler/https=firefox-esr.desktop
+x-scheme-handler/about=firefox-esr.desktop
+x-scheme-handler/unknown=firefox-esr.desktop
+text/html=firefox-esr.desktop
+application/xhtml+xml=firefox-esr.desktop

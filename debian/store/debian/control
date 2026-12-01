@@ -1,0 +1,36 @@
+Source: titanium-store
+Section: devel
+Priority: optional
+Maintainer: Reion Wong <reionwong@gmail.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               titanium-toolkit,
+               titanium-framework,
+               libappstream-dev,
+               libflatpak-dev,
+               libglib2.0-dev,
+               pkg-config
+Standards-Version: 4.7.2
+Homepage: https://github.com/TitaniumOS/store
+
+Package: titanium-store
+Architecture: any
+Depends: appstream,
+         flatpak,
+         packagekit,
+         shared-mime-info,
+         titanium-icon-theme,
+         titanium-release,
+         titanium-toolkit,
+         titanium-framework,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: Titanium App Store
+ The desktop's software store: applications from the system's repositories
+ and from Flatpak remotes in one catalog, described by the AppStream
+ metadata their sources carry. Installing, updating and removing goes
+ through PackageKit and the Flatpak system helper, each with its own
+ authorization; the store never runs as root. A package file of the
+ user's own -- .deb, or a Flatpak bundle, reference or repository --
+ opens for inspection first, and a local .deb installs only after its
+ lack of a repository's signature is said plainly and confirmed.

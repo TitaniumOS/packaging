@@ -1,0 +1,21 @@
+titanium-store (0.1-1) UNRELEASED; urgency=medium
+
+  * The App Store's first release, with the Titanium 0.2.0 desktop.
+  * The catalog: the system's AppStream metadata -- the Titanium archive's
+    own components and every other repository's -- merged with the state
+    PackageKit and the Flatpak installations answer, and the desktop
+    entries of what is installed.
+  * Operations through the package systems themselves: native installs,
+    updates and removals through PackageKit with the session's polkit
+    agent, Flatpaks through the system helper, one of each at a time,
+    cancellable, with the candidate resolved as APT itself would choose
+    it and a removal simulated before anything goes.
+  * Package files open in the store: .deb, .flatpak, .flatpakref and
+    .flatpakrepo, each inspected and confirmed before anything installs;
+    the store is the desktop's handler for their MIME types.
+  * Flathub's own configuration, GPG key included, offered on the sources
+    page and added only through the authorized system helper.
+  * First-party AppStream metadata: org.titanium.store describes the
+    store to the catalog it reads.
+
+ -- Titanium CI <titaniumos@users.noreply.github.com>  Mon, 01 Dec 2026 16:30:00 +0000

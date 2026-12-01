@@ -58,16 +58,18 @@ source "$PACKAGING/debian/libversion.sh"
 LV_PACKAGING="$PACKAGING"
 LV_TOOLCHAIN="$("$PACKAGING/debian/toolchain.sh")"
 
-# The commits file: read from the checkouts when they are present, so a
-# local build needs nothing else. The stamps are identical to the ones
-# debian/commits.sh resolves for CI.
+# The commits file: read from the checkouts that are present, so a local
+# build needs nothing else. A partial build -- the CI of a single
+# component, which asks only for the packages packaging builds from
+# release tarballs -- has no other checkouts and needs no other commits;
+# a version that a row is missing for says so itself when it is computed.
+# The stamps are identical to the ones debian/commits.sh resolves for CI.
 LV_COMMITS="$(mktemp)"
 trap 'rm -f "$LV_COMMITS"' EXIT
 for project in $(lv_versions | awk '{ print $1 }'); do
   [[ "$(lv_kind "$project")" == git ]] || continue
   src="$SOURCES/$project"
-  git -C "$src" rev-parse --verify --quiet HEAD >/dev/null \
-    || { echo "Error: $src is not a Git checkout with a commit" >&2; exit 1; }
+  git -C "$src" rev-parse --verify --quiet HEAD >/dev/null 2>&1 || continue
   printf '%s %s %s %s\n' "$project" \
     "$(git -C "$src" rev-parse HEAD)" \
     "$(TZ=UTC0 git -C "$src" log -1 --date=format-local:%Y%m%d%H%M%S --format=%cd HEAD)" \
@@ -99,10 +101,30 @@ done
 
 echo "Build order: ${PROJECTS[*]}"
 
-# The manifest of the current inputs: the version every project would have
-# now. Computed once, used for the resume decisions and for publication.
+# The manifest of the current inputs: the version every project of this
+# build's dependency closure would have now. A build of every project
+# resolves every project; a selected build resolves only what it builds
+# and what that depends on -- the component CIs build their one released
+# package against a workspace that holds no other checkouts. Computed
+# once, used for the resume decisions and for publication.
+CLOSURE=()
+declare -A _in_closure=()
+_lv_visit_closure() {
+  local project="$1" dependency
+  [[ -n "${_in_closure[$project]:-}" ]] && return
+  _in_closure[$project]=1
+  while read -r dependency; do _lv_visit_closure "$dependency"; done < <(lv_dependencies "$project")
+  CLOSURE+=("$project")
+}
+for project in "${PROJECTS[@]}"; do _lv_visit_closure "$project"; done
+for project in "${CLOSURE[@]}"; do
+  if [[ "$(lv_kind "$project")" == git ]] && [[ -z "$(lv_commit_row "$project")" ]]; then
+    echo "Error: $SOURCES/$project is not a Git checkout with a commit" >&2
+    exit 1
+  fi
+done
 MANIFEST="$(mktemp)"
-lv_compute_manifest "$MANIFEST"
+lv_compute_manifest "$MANIFEST" ${CLOSURE:0}
 version_of() {
   awk -F'\t' -v p="$1" '$1 == p { print $3; exit }' "$MANIFEST"
 }

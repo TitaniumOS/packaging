@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The store's tests are development builds; the package build compiles the
+# store alone.
+
+%:
+	dh $@
+
+override_dh_auto_test:

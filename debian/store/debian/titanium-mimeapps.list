@@ -1,0 +1,9 @@
+# The store answers for the package files it opens: .deb in both of its
+# MIME names, and the Flatpak bundle, reference and repository. The user's
+# own choice, or a desktop file that names the type, still overrides this.
+[Default Applications]
+application/vnd.debian.binary-package=titanium-store.desktop
+application/x-deb=titanium-store.desktop
+application/x-flatpak=titanium-store.desktop
+application/vnd.flatpak.ref=titanium-store.desktop
+application/vnd.flatpak.repo=titanium-store.desktop

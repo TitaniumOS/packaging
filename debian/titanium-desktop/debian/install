@@ -1,3 +1,4 @@
 debian/firefox/policies.json etc/firefox/policies
 debian/titanium-nouveau-atomic.conf etc/modprobe.d
 debian/titanium.sources etc/apt/sources.list.d
+debian/titanium-mimeapps.list etc/xdg

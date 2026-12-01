@@ -356,9 +356,12 @@ jobs:
             bash -euo pipefail -c '
               apt-get update
               apt-get install -y --no-install-recommends \
+                appstream-compose \
                 apt-utils \
                 devscripts \
                 gnupg \
+                librsvg2-common \
+                python3 \
                 xz-utils
 
               # The secret key lives in this container only, in a home of
