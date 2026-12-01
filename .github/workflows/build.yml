@@ -66,16 +66,19 @@ jobs:
 
       # The published manifest names the snapshot its packages came from;
       # when Pages cannot answer, the newest published snapshot stands in.
-      # Separately, the last run that planned and built is recovered from,
-      # so an interrupted build loses nothing it had built — but only a
-      # published manifest can prove the archive is already current.
+      # Separately, the runs since the last publication that planned and
+      # built are recovered from, newest first and up to three deep: a
+      # failure chain leaves finished packages only the older runs carry,
+      # so an interrupted build loses nothing it -- or the run before it
+      # -- had built. Only a published manifest can prove the archive is
+      # already current.
       - name: Resolve the published state
         id: published
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           snapshot=""
-          recover_run=""
+          recover_runs=""
           : > manifest.pub
           if curl -fsSL --max-time 30 "$ARCHIVE_URL/dists/$SUITE/manifest.tsv" -o manifest.pub; then
             snapshot="$(awk -F': ' '/^# snapshot:/ { print $2; exit }' manifest.pub)"
@@ -97,11 +100,15 @@ jobs:
             artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" \
               --jq '[.artifacts[].name] | join(" ")' || true)"
             if [[ "$artifacts" == *plan* && "$artifacts" == *packages-amd64* ]]; then
-              gh run download "$run" --repo "$GITHUB_REPOSITORY" --name plan --dir state-prev \
-                && cp state-prev/manifest.new manifest.rec \
-                && recover_run="$run" \
-                && echo "Recovering from run $run's plan and packages." \
-                && break
+              # The newest suitable run's plan is the recovery manifest.
+              if [[ -z "$recover_runs" ]]; then
+                gh run download "$run" --repo "$GITHUB_REPOSITORY" --name plan --dir state-prev \
+                  && cp state-prev/manifest.new manifest.rec \
+                  && echo "Recovery manifest from run $run."
+              fi
+              recover_runs="$recover_runs $run"
+              echo "Recovering packages from run $run."
+              (( $(wc -w <<<"$recover_runs") >= 3 )) && break
             fi
           done < <(gh run list --repo "$GITHUB_REPOSITORY" --branch main \
                      --workflow build.yml -L 8 --json databaseId --jq \
@@ -109,7 +116,7 @@ jobs:
                      | sed 's/"//g')
           {
             echo "snapshot=${snapshot:-none}"
-            echo "recover_run=${recover_run:-none}"
+            echo "recover_run=${recover_runs:-none}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Resolve the revisions and compute the manifest
@@ -206,14 +213,14 @@ jobs:
         run: titanium-framework/scripts/fetch-pdfium.sh
 
       # The packages of the reusable projects come from the published
-      # snapshot (or, before anything is published, from the last run that
+      # snapshot (or, before anything is published, from the last runs that
       # built them), checksum-verified; everything else is compiled.
       - name: Restore the reusable packages
         if: needs.plan.outputs.reuse != '' || needs.plan.outputs.recover != ''
         env:
           GH_TOKEN: ${{ github.token }}
           SNAPSHOT: ${{ needs.plan.outputs.snapshot }}
-          RECOVER_RUN: ${{ needs.plan.outputs.recover_run }}
+          RECOVER_RUNS: ${{ needs.plan.outputs.recover_run }}
           REUSE: ${{ needs.plan.outputs.reuse }}
           RECOVER: ${{ needs.plan.outputs.recover }}
         run: |
@@ -233,26 +240,46 @@ jobs:
               esac
             done < <(grep -v '^#' state/manifest.new)
           fi
-          if [[ "$RECOVER_RUN" != none && -n "$RECOVER" ]]; then
-            if gh run download "$RECOVER_RUN" --repo TitaniumOS/packaging \
-                 --name packages-amd64 --dir recovered; then
-              while read -r project source version _; do
-                case " $RECOVER " in
-                  *" $project "*)
-                    mkdir -p "restored/$project"
-                    # Built by that run, or restored by it from an earlier one.
-                    for file in "recovered/${source}_${version}"*; do
+          if [[ "$RECOVER_RUNS" != none && -n "$RECOVER" ]]; then
+            # Every interrupted run of the failure chain, merged: its own
+            # builds sit at the artifact's root, the packages it restored
+            # under its flat restored/ -- and the runs before it hold the
+            # packages the newer ones never reached. File names carry the
+            # version, so a stale one never matches what is restored.
+            mkdir -p recovered
+            for run in $RECOVER_RUNS; do
+              gh run download "$run" --repo TitaniumOS/packaging \
+                --name packages-amd64 --dir recovered \
+                || echo "Run $run's packages are gone; continuing without it."
+            done
+            while read -r project source version _; do
+              case " $RECOVER " in
+                *" $project "*)
+                  mkdir -p "restored/$project"
+                  for dir in recovered recovered/restored; do
+                    # The source's own files...
+                    for file in "$dir/${source}_${version}"*; do
                       [[ -f "$file" ]] && cp "$file" "restored/$project/"
                     done
-                    for file in "recovered/restored/$project/"*; do
-                      [[ -f "$file" ]] && cp "$file" "restored/$project/"
-                    done
-                    ;;
-                esac
-              done < <(grep -v '^#' state/manifest.new)
-            else
-              echo "The recovered run's packages are gone; building everything."
-            fi
+                    # ...and every binary that build produced, which does
+                    # not carry the source's name necessarily
+                    # (titanium-ghostty-vt's only binary is
+                    # titanium-ghostty-vt-dev): the changes file of that
+                    # very build names each one. Debug symbols stay out.
+                    if [[ -f "$dir/${source}_${version}_amd64.changes" ]]; then
+                      awk '/^(Checksums-Sha512|Checksums-Sha256|Checksums-Sha1|Files):/{on=1;next}
+                           /^[^[:space:]]/{on=0}
+                           on && NF >= 3 {print $NF}' \
+                        "$dir/${source}_${version}_amd64.changes" \
+                        | while read -r file; do
+                            [[ "$file" == *-dbgsym_* ]] && continue
+                            [[ -f "$dir/$file" ]] && cp "$dir/$file" "restored/$project/"
+                          done
+                    fi
+                  done
+                  ;;
+              esac
+            done < <(grep -v '^#' state/manifest.new)
           fi
           rm -rf pool recovered
           echo "Restored: $(find restored -name '*.deb' | wc -l) binary packages."
