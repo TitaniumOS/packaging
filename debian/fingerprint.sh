@@ -54,6 +54,7 @@ lv_compute_manifest "$OUT"
 changed=no
 reused=0
 built=0
+recovered_rows=0
 while read -r project source version fingerprint; do
   [[ "$project" == \#* || -z "$project" ]] && continue
   old="$(awk -F'\t' -v p="$project" '$1 == p { print $4; exit }' "$PREV")"
@@ -66,6 +67,7 @@ while read -r project source version fingerprint; do
     recoveredversion="$(awk -F'\t' -v p="$project" '$1 == p { print $3; exit }' "$RECOVER")"
     if [[ -n "$recovered" && "$recovered" == "$fingerprint" && "$recoveredversion" == "$version" ]]; then
       echo "recover $project $version"
+      recovered_rows=$((recovered_rows + 1))
     else
       echo "build $project $version"
       built=$((built + 1))
@@ -84,5 +86,9 @@ done < "$PACKAGING/versions"
 
 [[ ! -s "$PREV" ]] && changed=yes
 [[ "$built" -gt 0 ]] && changed=yes
+# The published state satisfies the manifest only through reuse: a
+# recover row names what an interrupted build intended, never what the
+# archive serves, so one such row means there is work to finish.
+[[ "$recovered_rows" -gt 0 ]] && changed=yes
 echo "changed $changed"
 exit 0
