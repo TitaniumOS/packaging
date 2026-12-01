@@ -1,9 +1,14 @@
 #!/usr/bin/make -f
 
 # The store's tests are development builds; the package build compiles the
-# store alone.
+# store alone. CTest's BUILD_TESTING defaults to on, and the tests need
+# GTest the package build does not carry: it is turned off where it starts,
+# at configure.
 
 %:
 	dh $@
+
+override_dh_auto_configure:
+	dh_auto_configure -- -DBUILD_TESTING=OFF
 
 override_dh_auto_test:
