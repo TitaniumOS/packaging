@@ -1,3 +1,28 @@
+titanium-store (0.1.1-1) UNRELEASED; urgency=medium
+
+  * The startup crashes of 0.1 corrected: the catalog collected pointers
+    into its record vector while still appending to it, and the sort
+    through those pointers read freed memory once enough locally
+    discovered applications had grown the vector past its first
+    allocation -- the Installed page is built during startup, so the
+    store aborted the moment it opened. The record set is now built by
+    one pure builder and held by shared ownership: nothing the window,
+    the pages or an answer still in flight holds can dangle under a
+    refresh or a rebuild. And the sources page's question whether Flathub
+    is configured crashed the store on a system where Flatpak is not set
+    up yet -- the probe of an installation that does not exist wrote
+    through a null error pointer on the worker thread; the question is
+    answered now, not fatal.
+  * The applications only a desktop entry describes are now part of the
+    catalog -- listed, found by their id and opened like every other,
+    which 0.1 could not do at all.
+  * The Flatpak worker's thread owns its GLib context for its whole
+    life: the context is made before the thread starts, pushed and
+    popped on the worker itself, and progress replies carry their sink
+    by value instead of reaching back into a thread that may have ended.
+
+ -- Titanium CI <titaniumos@users.noreply.github.com>  Tue, 01 Dec 2026 21:00:00 +0000
+
 titanium-store (0.1-1) UNRELEASED; urgency=medium
 
   * The App Store's first release, with the Titanium 0.2.0 desktop.
