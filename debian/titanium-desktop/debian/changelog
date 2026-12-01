@@ -1,3 +1,17 @@
+titanium-desktop (1.2) UNRELEASED; urgency=medium
+
+  * Firefox ESR moves from Depends to Recommends. The browser still
+    ships preinstalled -- the ISO's package list selects it explicitly,
+    so the live session and every system installed from it carry it, and
+    an installed system's apt (Recommends on, per the ISO's own
+    configuration) still takes it in with a fresh desktop install -- but
+    it is no longer mandatory: removing firefox-esr no longer removes
+    the Titanium desktop with it. The desktop's own defaults and the
+    global-menu policies keep naming it, and a user's own browser
+    choice overrides those as before.
+
+ -- Titanium CI <titaniumos@users.noreply.github.com>  Mon, 01 Dec 2026 17:55:00 +0000
+
 titanium-desktop (1.1) UNRELEASED; urgency=medium
 
   * The desktop ships its software ecosystem with the Titanium 0.2.0

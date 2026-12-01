@@ -9,8 +9,7 @@ Homepage: https://github.com/TitaniumOS/packaging
 
 Package: titanium-desktop
 Architecture: all
-Depends: firefox-esr,
-         titanium-archive-keyring,
+Depends: titanium-archive-keyring,
          titanium-calculator,
          titanium-calendar,
          titanium-clock,
@@ -36,13 +35,17 @@ Depends: firefox-esr,
          sound-theme-freedesktop,
          xdg-desktop-portal-titanium,
          ${misc:Depends}
-Recommends: titanium-computer-use,
+Recommends: firefox-esr,
             fonts-inter,
             fonts-noto-cjk,
             fonts-noto-color-emoji,
             fonts-noto-core,
-            fonts-noto-mono
+            fonts-noto-mono,
+            titanium-computer-use
 Description: Titanium desktop environment
  This metapackage installs the complete Titanium desktop: the compositor and
  shell, the display manager, the system components and the applications.
+ The web browser (Firefox ESR) and the agent-control server are recommended,
+ not required: they ship preinstalled on the ISO, and each can be removed
+ on its own without taking the desktop with it.
  It also makes Firefox show its menus in the global menu bar by default.
