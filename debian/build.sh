@@ -124,7 +124,7 @@ for project in "${CLOSURE[@]}"; do
   fi
 done
 MANIFEST="$(mktemp)"
-lv_compute_manifest "$MANIFEST" ${CLOSURE:0}
+lv_compute_manifest "$MANIFEST" "${CLOSURE[@]}"
 version_of() {
   awk -F'\t' -v p="$1" '$1 == p { print $3; exit }' "$MANIFEST"
 }
