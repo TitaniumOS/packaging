@@ -9,8 +9,15 @@ titanium-desktop (1.2) UNRELEASED; urgency=medium
     the Titanium desktop with it. The desktop's own defaults and the
     global-menu policies keep naming it, and a user's own browser
     choice overrides those as before.
+  * The desktop's defaults file carries the App Store's package-file
+    associations too: the store answers for .deb (both of its MIME
+    names) and the Flatpak bundle, reference and repository, beside the
+    browser's web types. The store's own package cannot own this file
+    -- titanium-core already ships /usr/share/applications's per-desktop
+    list, and this file is the desktop's one /etc/xdg defaults list --
+    so the metapackage, which owns it, speaks for the whole desktop.
 
- -- Titanium CI <titaniumos@users.noreply.github.com>  Mon, 01 Dec 2026 17:55:00 +0000
+ -- Titanium CI <titaniumos@users.noreply.github.com>  Mon, 01 Dec 2026 18:40:00 +0000
 
 titanium-desktop (1.1) UNRELEASED; urgency=medium
 

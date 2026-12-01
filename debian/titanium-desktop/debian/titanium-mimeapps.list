@@ -1,6 +1,9 @@
 # The desktop's own defaults. Firefox ESR -- Debian's own prebuilt, the
-# only web engine the distribution ships -- answers for the web, and a
-# user's own choice always overrides this.
+# only web engine the distribution ships -- answers for the web; the App
+# Store answers for the package files it opens (.deb in both of its MIME
+# names, and the Flatpak bundle, reference and repository -- their desktop
+# file declares the candidacies). A user's own choice always overrides
+# this.
 [Default Applications]
 x-scheme-handler/http=firefox-esr.desktop
 x-scheme-handler/https=firefox-esr.desktop
@@ -8,3 +11,8 @@ x-scheme-handler/about=firefox-esr.desktop
 x-scheme-handler/unknown=firefox-esr.desktop
 text/html=firefox-esr.desktop
 application/xhtml+xml=firefox-esr.desktop
+application/vnd.debian.binary-package=titanium-store.desktop
+application/x-deb=titanium-store.desktop
+application/x-flatpak=titanium-store.desktop
+application/vnd.flatpak.ref=titanium-store.desktop
+application/vnd.flatpak.repo=titanium-store.desktop
