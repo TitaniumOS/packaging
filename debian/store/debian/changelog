@@ -1,3 +1,23 @@
+titanium-store (0.1.2-1) UNRELEASED; urgency=medium
+
+  * The startup crash of 0.1.1 corrected. Reading the catalog died at the
+    first application description carrying an emphasised or a code phrase,
+    which a stock Debian desktop's catalog does: the description markup's
+    replacement table held its empty values as null C strings, and
+    measuring a null one inside std::string::replace killed the worker
+    thread that reads the catalog -- the store vanished at launch, the
+    SIGSEGV at +0x8d58a of the shipped binary. The empty replacements are
+    empty strings now, and the conversion is its own tested unit: the
+    markup the real catalogs carry -- emphasis, code, lists, entities,
+    unknown tags, whitespace -- converts to text, proven under
+    AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer.
+  * The reader skips what it cannot show instead of assigning it:
+    components without an identifier, screenshot images without a URL,
+    categories and keywords a null entry would corrupt. The component box
+    the pool answers is released with the reader that owns it.
+
+ -- Titanium CI <titaniumos@users.noreply.github.com>  Tue, 02 Dec 2026 07:45:00 +0000
+
 titanium-store (0.1.1-1) UNRELEASED; urgency=medium
 
   * The startup crashes of 0.1 corrected: the catalog collected pointers
